@@ -1,0 +1,31 @@
+/*
+ * 新美術的一般頁面（Page.tsx）。規則同 newdesk.css：class 一律 nd- 開頭，寫在 .nd 底下。
+ * 配色取自封面與書桌：墨色 #292f48、藍墨 #555eaa／#4b5598、淡藍底 #eef0fb、說明字 #555b78。
+ */
+.nd-page{background:#fff}
+.nd-page-texture{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply;opacity:.13;pointer-events:none;max-width:none}
+.nd-object.nd-page-home{left:max(18px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));width:46px;height:42px;z-index:20}
+.nd-page-scroll{position:absolute;inset:0;overflow:auto;display:grid;place-items:center;padding:76px 16px 40px}
+
+/* 手繪鉛筆框：組員畫的「窗口」當邊框，四個角不變形，四條邊拉長 */
+.nd-panel{position:relative;width:min(100%,520px);padding:26px 30px 30px;background:#fff;border:10px solid transparent;border-image:url('/newart/窗口.png') 44 fill stretch;font-size:17px;line-height:1.7}
+.nd-panel.nd-panel-wide{width:min(100%,860px)}
+.nd-page-title{margin:0 0 6px;font-size:26px;line-height:1.4;font-weight:700;color:#292f48;letter-spacing:.04em}
+.nd-page-title::after{content:'';display:block;width:118px;height:3px;margin-top:8px;background:#8a91c1;opacity:.55;border-radius:2px;transform:rotate(-.6deg)}
+.nd-panel p{margin:12px 0}
+.nd-panel b{color:#4b5598}
+.nd-page-hint{font-size:14.5px;font-weight:400;color:#555b78;line-height:1.7}
+.nd-page-warn{font-size:15px;font-weight:400;color:#8f3443}
+.nd-panel a,.nd .nd-page-link{color:#555eaa;border-bottom:1px dashed #8a91c1;text-decoration:none;font:inherit;display:inline;padding:0}
+.nd-panel a:hover,.nd .nd-page-link:hover{color:#6072bf}
+
+/* 輸入框與按鈕：組員畫的那一筆藍色水彩（語言選單每一行的底）。輸入框拿它壓扁當底線，按鈕拿它當底色 */
+.nd-page-form{display:grid;gap:14px;margin:18px 0 8px}
+.nd .nd-page-input{width:100%;min-height:46px;padding:9px 6px 12px;border:0;outline-offset:2px;background:url('/newart/语言-单行.png') center bottom/100% 7px no-repeat;font-size:17px;font-weight:400;color:#292f48;border-radius:0;box-shadow:none}
+.nd .nd-page-input::placeholder{color:#a3a8c2}
+.nd .nd-page-btn{min-height:46px;padding:9px 22px;background:url('/newart/语言-单行.png') center/100% 100% no-repeat;color:#39427e;font-size:17px;letter-spacing:.08em;justify-self:start}
+.nd .nd-page-btn:hover:not(:disabled){color:#6072bf}
+.nd .nd-page-btn:disabled{opacity:.55;cursor:default}
+.nd-page-row{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-top:14px}
+
+@media(max-width:600px){.nd-panel{padding:20px 18px 24px;font-size:16px}.nd-page-title{font-size:22px}.nd-page-scroll{padding:68px 12px 28px;place-items:start center}}

@@ -84,7 +84,7 @@ describe('移動打字頭（POST /sheet/moves）', () => {
 
   it('寫到最後一行之後：422 SHEET_FULL，紙上的字不變', async () => {
     const id = await newLetter();
-    await t.req('POST', `/letters/${id}/sheet/moves`, me, { at: [21, 50] });
+    await t.req('POST', `/letters/${id}/sheet/moves`, me, { at: [29, 50] });
     const r = await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '一二三' });
     expect(json(r).error.details.reason).toBe('SHEET_FULL');
     expect((await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '一二' })).statusCode).toBe(201);

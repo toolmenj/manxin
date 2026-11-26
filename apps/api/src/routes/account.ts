@@ -1,6 +1,6 @@
 /** 帳號：偏好（D-034）、登出所有裝置、刪除帳號、封鎖名單；以及不用登入的公開設定 */
 import type { FastifyInstance } from 'fastify';
-import { requireUser, user } from '../app.ts';
+import { requireMember, user } from '../app.ts';
 import { listBlocks, unblock } from '../services/abuse.ts';
 import { deleteAccount, getPrefs, logoutAll, putPrefs } from '../services/account.ts';
 import { SESSION_COOKIE } from '../services/auth.ts';
@@ -13,7 +13,7 @@ export async function accountRoutes(app: FastifyInstance) {
   app.get('/public/config', async () => ({ contactEmail: ctx.cfg.contactEmail || null }));
 
   await app.register(async (r) => {
-    r.addHook('preHandler', requireUser);
+    r.addHook('preHandler', requireMember);
 
     r.get('/me/prefs', async (req) => getPrefs(ctx, user(req).id));
     r.put<{ Body: { prefs: Record<string, unknown> } }>(

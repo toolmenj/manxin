@@ -34,6 +34,8 @@ export const users = pgTable('users', {
   suspendedAt: ts('suspended_at'),
   /** 使用者刪除帳號：email 改成 deleted:<id>，寄出的信留給收件人 */
   deletedAt: ts('deleted_at'),
+  /** 暫時帳號（D-056）：還沒登入就先寫信的人。email 是 guest:<id>；登入時補上信箱或併進原有帳號，3 天沒登入就清掉 */
+  guest: boolean('guest').notNull().default(false),
 });
 
 /** 個人偏好跟著帳號走（D-034）：年代風格、書桌、2D/3D 等，換裝置也一樣 */
@@ -87,6 +89,8 @@ export const reports = pgTable(
 export const loginTokens = pgTable('login_tokens', {
   tokenHash: text('token_hash').primaryKey(),
   email: text('email').notNull(),
+  /** 要求這封登入信的暫時帳號（D-056）：登入時把它寫的信接到這個信箱的帳號上，換裝置點連結也接得起來 */
+  guestUserId: uuid('guest_user_id'),
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),
   createdAt: ts('created_at').notNull(),

@@ -14,8 +14,10 @@ async function login(page: Page, email: string) {
   const token = r.mails.find((m: { meta: { kind: string } }) => m.meta.kind === 'login').meta.token;
   await page.goto('/login?token=' + token);
   // D-030：登入連結要按一下才登入（郵件掃描器打開連結不會把它用掉）
-  await page.getByRole('button', { name: '登入慢信' }).click();
+  await page.getByRole('button', { name: '登入如今也慢' }).click();
   await page.waitForURL('**/desk');
+  // 登入後進的是新書桌；這支測試驗的是舊書桌的功能，搬到 /classic/desk 了
+  await page.goto('/classic/desk');
 }
 
 test('拼音鍵盤打出簡體字', async ({ page }) => {

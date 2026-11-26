@@ -16,8 +16,10 @@ async function login(page: Page, email: string) {
   const token = r.mails.find((m: { meta: { kind: string } }) => m.meta.kind === 'login').meta.token;
   await page.goto('/login?token=' + token);
   // D-030：登入連結要按一下才登入（郵件掃描器打開連結不會把它用掉）
-  await page.getByRole('button', { name: '登入慢信' }).click();
+  await page.getByRole('button', { name: '登入如今也慢' }).click();
   await page.waitForURL('**/desk');
+  // 登入後進的是新書桌；這支測試驗的是舊書桌的功能，搬到 /classic/desk 了
+  await page.goto('/classic/desk');
 }
 
 async function fastForward(page: Page, label: string) {
@@ -94,31 +96,37 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   await page.getByRole('button', { name: '地址沒錯' }).click();
   await expect(page.locator('#steps li').first()).toHaveClass(/ok/);
 
-  // 沒摺就裝：塞不進去
-  await page.getByRole('button', { name: '放進信封', exact: true }).click();
-  await expect(page.locator('#toast')).toContainText('塞不進去');
+  // 三個步驟：確認地址（做完了）→ 裝進信封 → 拖進郵筒
+  await expect(page.locator('#steps li')).toHaveText(['✓ 確認地址', '2 裝進信封', '3 拖進郵筒']);
 
-  // 摺兩次：先從下緣往上摺到三分之一，再對摺
-  // 量位置前先把東西捲進畫面（右側表單填完時頁面可能已經往下捲，座標會變成負的）
-  // 第一摺：按在紙下緣「外面」8px（可抓範圍往紙外放寬 12px）
+  // 信封、郵票、郵戳章：點一下換下一種
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(page.locator('#envName')).toContainText('郵政信封');
+  await page.locator('#ctEnv').click();
+  await expect(page.locator('#envName')).toContainText('牛皮紙信封');
+  for (const name of ['中式直式信封', '米白方信封', '郵政信封']) {
+    await page.locator('#ctEnv').click();
+    await expect(page.locator('#envName')).toContainText(name);
+  }
+  await expect(page.locator('#trayInfo')).toContainText('郵票：梅花');
+  await page.locator('#trayStamp').click();
+  await expect(page.locator('#trayInfo')).toContainText('郵票：帆船');
+  await expect(page.locator('#trayInfo')).toContainText('郵戳：圓形日戳');
+  await page.locator('#trayPm').click();
+  await expect(page.locator('#trayInfo')).toContainText('郵戳：波浪機戳');
+  await expect(page.locator('#trayStamp')).toBeVisible(); // 點一下只是換，沒有貼上去
+
+  // 裝進信封：按一下，自己摺好（A4 放橫式信封＝摺兩次）、放進去、封口
   await page.locator('#ctFold .pk').scrollIntoViewIfNeeded();
-  await settle(page, '#ctFold .pk');
-  let pk = (await page.locator('#ctFold .pk').boundingBox())!;
-  await drag(page, { x: pk.x + pk.width / 2, y: pk.y + pk.height + 8 }, { x: pk.x + pk.width / 2, y: pk.y + pk.height / 3 });
-  await expect(page.locator('#foldInfo')).toHaveText('摺了 1 次。');
-  // 第二摺：不等摺完那下放大動畫（scale 1.04 → 1）停，馬上按在下緣外一點點
-  pk = (await page.locator('#ctFold .pk').boundingBox())!;
-  await drag(page, { x: pk.x + pk.width / 2, y: pk.y + pk.height + 4 }, { x: pk.x + pk.width / 2, y: pk.y + 3 });
-  await expect(page.locator('#foldInfo')).toHaveText('摺了 2 次。');
-  // 離紙太遠（超過 12px）不算抓到紙：不會多摺一次
-  pk = (await page.locator('#ctFold .pk').boundingBox())!;
-  await drag(page, { x: pk.x + pk.width / 2, y: pk.y + pk.height + 30 }, { x: pk.x + pk.width / 2, y: pk.y + 3 });
-  await page.waitForTimeout(600);
-  await expect(page.locator('#foldInfo')).toHaveText('摺了 2 次。');
-  await page.getByRole('button', { name: '放進信封', exact: true }).click();
-  await expect(page.locator('#toast')).toContainText('放進去了');
-  await page.getByRole('button', { name: '封口', exact: true }).click();
-  await expect(page.locator('#toast')).toContainText('封好了', { timeout: 20_000 });
+  await expect(page.locator('#foldInfo')).toContainText('還沒摺');
+  await page.getByRole('button', { name: '裝進信封', exact: true }).click();
+  // 中間的提示（放進去了 → 封好了）一閃就換下一句，不逐句等；等按鈕變成「裝好、封好了」，再對照後端
+  await expect(page.locator('#steps li').nth(1)).toHaveClass(/ok/, { timeout: 30_000 });
+  await expect(page.getByRole('button', { name: '裝好、封好了' })).toBeDisabled({ timeout: 30_000 });
+  // 對照後端：摺了兩次（三摺）、放進去了、封好了；信封、郵票、郵戳是剛才點選的
+  const drafting = (await (await page.request.get('/api/letters?status=drafting')).json()).letters as { id: string }[];
+  const ct = await (await page.request.get('/api/letters/' + drafting[0]!.id + '/counter')).json();
+  expect([ct.folds.length, ct.inserted, ct.sealed, ct.env, ct.stamp, ct.pm]).toEqual([2, true, true, 'post', 'junk', 'wave']);
 
   // 貼郵票：拖到信封右上角（等封口翻面的動畫停下來，信封和郵票都在畫面裡）
   await page.evaluate(() => scrollTo(0, 0));

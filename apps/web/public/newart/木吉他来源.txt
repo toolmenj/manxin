@@ -1,0 +1,5 @@
+Acoustic guitar samples: nbrosowsky / tonejs-instruments; original source University of Iowa.
+https://github.com/nbrosowsky/tonejs-instruments
+https://github.com/nbrosowsky/tonejs-instruments/blob/master/sample-source-info.txt
+Sample collection licensed CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
+Arrangement: user-supplied chord progression, rendered with root notes, soft strums and loop-tail overlap.

@@ -8,7 +8,6 @@ import { useNavigate } from 'react-router';
 import { api, isApiError, type PlacesDTO } from '../api/client.ts';
 import { Empty, Html, SheetThumb } from '../components/common.tsx';
 import { letterHas, loadCurrentLetter, ownSheet } from '../lib/letters.ts';
-import { drawRoute, mapSVG, placeWalker } from '../lib/map.ts';
 import { dur, fmt } from '../lib/time.ts';
 import { useApp } from '../state/app.tsx';
 import { Counter } from './Counter.tsx';
@@ -66,32 +65,14 @@ function Trip({ L, places, onLetter }: { L: LetterDTO; places: PlacesDTO; onLett
   const T = L.trip;
   const P = prefs.postSel;
   const sel = T ? T.place : P.place;
-  const mapRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(app.now());
   const [busy, setBusy] = useState(false);
 
-  // 地圖：路線一筆一筆畫出來；出發後腳印跟著走
-  useLayoutEffect(() => {
-    if (!mapRef.current) return;
-    if (!T) drawRoute(mapRef.current);
-  }, [sel, T]);
-
   useEffect(() => {
     if (!T) return;
-    let raf = 0;
-    // 每一幀只移動地圖上的小人（直接改 DOM），倒數數字每秒更新一次就好（review 低：以前每一幀 setState）
-    const f = () => {
-      const t = app.now();
-      const g = Math.min(1, Math.max(0, (t - T.startAt) / (T.arriveAt - T.startAt)));
-      if (mapRef.current) placeWalker(mapRef.current, g);
-      if (g < 1) raf = requestAnimationFrame(f);
-    };
-    f();
+    // 去郵局這一頁不放地圖了（使用者決定，2026-11-25）；倒數每秒更新一次
     const i = setInterval(() => setNow(app.now()), 1000);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearInterval(i);
-    };
+    return () => clearInterval(i);
   }, [T, app]);
 
   const pl = places.places.find((p) => p.id === sel)!;
@@ -171,9 +152,6 @@ function Trip({ L, places, onLetter }: { L: LetterDTO; places: PlacesDTO; onLett
       </div>
       <div className="col">
         <h2 className="h2">前往郵局</h2>
-        <div ref={mapRef}>
-          <Html className="map" html={mapSVG(places.places, sel, !!T)} key={sel + (T ? 'w' : '')} />
-        </div>
         <div id="tripBox">
           {!T ? (
             <div className="col">

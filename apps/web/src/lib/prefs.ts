@@ -49,7 +49,9 @@ export function sanitizePrefs(raw: unknown): Prefs {
     return {
       ...DEFAULT_PREFS,
       ...p,
-      era: (['80s', 'minguo', 'doodle', 'map'] as const).includes(p.era as Era) ? (p.era as Era) : DEFAULT_PREFS.era,
+      // 年代風格不能切換了（新網站只有一種風格）：以前選過別的年代也一律回到八〇年代
+      era: DEFAULT_PREFS.era,
+      deskEra: DEFAULT_PREFS.era,
       desk: (['wood', 'white', 'school'] as const).includes(p.desk as DeskKind) ? (p.desk as DeskKind) : DEFAULT_PREFS.desk,
       twMode: TW_MODES.includes(p.twMode as TwMode) ? (p.twMode as TwMode) : DEFAULT_PREFS.twMode,
       pen: { ...DEFAULT_PREFS.pen, ...(p.pen ?? {}) },

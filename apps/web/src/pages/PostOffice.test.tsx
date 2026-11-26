@@ -54,15 +54,18 @@ describe('郵局', () => {
       ...BASE_ROUTES,
       'GET /letters': () => ({ letters: [L] }),
       'GET /places': PLACES,
-      'GET /letters/:id/counter': counterOf(),
+      // 信已經摺到放得進去的大小（前端不會再自動摺），但後端說裝不下：照後端的訊息顯示
+      'GET /letters/:id/counter': counterOf({ pack: { x0: 0, y0: 0, x1: 1, y1: 0.47 }, folds: [{ a: 'h', at: 0.94 }, { a: 'h', at: 0.47 }] }),
       'POST /letters/:id/counter/insert': () => {
         throw httpError(422, 'TOO_LONG', '塞不進去。信紙太長了，要再摺。', { w: 1, h: 1.414, envW: 1.05, envH: 0.52 });
       },
     });
     renderPage(<PostPage />, '/post');
     await screen.findByText('巷口郵筒・櫃台');
-    fireEvent.click(screen.getByRole('button', { name: '放進信封' }));
+    fireEvent.click(screen.getByRole('button', { name: '裝進信封' }));
     await waitFor(() => expect(document.querySelector('#toast')).toHaveTextContent('塞不進去。信紙太長了，要再摺。'));
+    // 三個步驟：確認地址 → 裝進信封 → 拖進郵筒
+    expect([...document.querySelectorAll('#steps li')].map((li) => li.textContent)).toEqual(['1 確認地址', '2 裝進信封', '3 拖進郵筒']);
     // 寄出前的步驟清單照後端狀態
     expect(screen.getByText(/確認地址/, { selector: '#steps li' })).not.toHaveClass('ok');
   });

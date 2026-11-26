@@ -126,6 +126,25 @@ powershell -ExecutionPolicy Bypass -File deploy\backup\pull-backup.ps1
 
 2026-11-12 用 `-Mode docker` 對本機正式環境實測：備份 56,815 bytes，還原到空資料庫後使用者、書寫紀錄、遷移數都對得上。
 
+## 放在自己的電腦對外（D-049，目前用這個）
+
+不用叢集：Docker Desktop 跑資料庫、API、worker，Cloudflare 的免費臨時通道給一個 https 網址（`https://xxx.trycloudflare.com`），路由器不用開 port。
+
+1. 準備寄信用的 Gmail：開兩步驟驗證 → https://myaccount.google.com/apppasswords 產生 16 碼應用程式密碼。
+2. 打開 Docker Desktop。
+3. 第一次跑 `powershell -ExecutionPolicy Bypass -File deploy\home\start.ps1`：它會建立 `deploy\home\home.env`，用記事本填好（Gmail、應用程式密碼、管理員信箱、聯絡信箱）。**這個檔案不要給別人看、不會進 git。**
+4. 再跑一次 `start.ps1`：會自動產生 `secrets.env`（APP_SECRET 與資料庫密碼，**不要刪**）、建映像檔、開通道、啟動，最後印出網址。
+5. 停止：`deploy\home\stop.ps1`（資料留著）。程式更新後：`start.ps1 -Rebuild`。
+
+限制：
+
+- **網址每次重開都會變**：之前寄出的登入信、送達通知、開信連結都會失效（信本身還在）。適合先給幾個人試；要長期用就買網域改成 Cloudflare 正式通道，只要改 compose.yml 的 tunnel 與 APP_URL。
+- 電腦要一直開著、不能睡眠；重開機後要再跑一次 `start.ps1`（API 不會自動重開，因為網址變了要重新帶進去）。
+- Cloudflare 臨時通道沒有服務保證，僅供測試用途（以 Cloudflare 官方說明為準）。
+- 每天晚上 11 點的排程備份（Windows 排程工作 `manxin-backup`）對的是這套的資料庫 `manxin-home-postgres-1`，存到 `Documents\manxin-backup`。
+
+2026-11-16 實測（用假的 Gmail 帳密）：通道網址從外面打得開、安全標頭齊全、登入要求經過通道回 202、別的網站來源送的要求 403、開發用路由 404、worker 真的連到 smtp.gmail.com（因為帳密是假的被拒絕 535，符合預期）。測完已把容器、資料與假設定刪掉。
+
 ## 在自己電腦驗證正式版
 
 不用叢集，把正式版整套跑起來（寄信接到假郵件伺服器 Mailpit）：

@@ -2,7 +2,7 @@
  * 信紙的畫法（移植自原型 buildPaper／renderType／drawX／strokeDraw／drawInk／mountSheet）。
  * 純畫面：輸入一張信紙的內容，畫成 DOM。React 元件用 ref 呼叫這些函式。
  */
-import { cellKey, charWidth, handArea, inkOf, normCursor, occupancy, paperGrid, type Cell, type CharCell, type FontDTO, type PaperRef, type SheetDTO, type Stroke } from '@manxin/shared';
+import { cellKey, charWidth, handArea, inkOf, layoutFlow, normCursor, occupancy, paperGrid, type Cell, type CharCell, type FontDTO, type PaperRef, type SheetDTO, type Stroke } from '@manxin/shared';
 import { fileUrl, paperTemplateUrl } from '../api/client.ts';
 import { el, esc, hash } from './util.ts';
 
@@ -12,6 +12,8 @@ export const FONTS: Record<string, { label: string; css: string }> = {
   ming: { label: '鉛字明體', css: "'Noto Serif TC',serif" },
   kai: { label: '文楷', css: "'LXGW WenKai TC',serif" },
   song: { label: '鉛字宋體（簡）', css: "'Noto Serif SC','Noto Serif TC',serif" },
+  // 新書桌（組員手繪）的「黑體」
+  hei: { label: '黑體', css: "'Noto Sans TC','PingFang TC','Heiti TC',sans-serif" },
 };
 /* ---------- 自訂字型（D-027：檔案在後端，font = 'f:<id>'） ---------- */
 
@@ -202,7 +204,13 @@ export function renderType(tl: HTMLElement, sh: TypeSheet, caret: boolean, newFr
     renderGrid(tl, sh as TypeSheet & { cursor: Cell }, caret, newFrom);
     return;
   }
-  // 順排：跟以前完全一樣
+  // 沒移過打字頭的信紙：照同一套格位規則排出來再畫（D-061）。
+  // 這樣字才會落在信紙圖的線上，而且跟新書桌看到的位置一樣（瀏覽器自己折行對不準圖上的線）。
+  if (FLOW_AS_GRID) {
+    const f = layoutFlow(sh.chars, paperGrid(sh));
+    renderGrid(tl, { ...sh, chars: f.chars, cursor: f.cursor }, caret, newFrom);
+    return;
+  }
   tl.classList.remove('gridded');
   const f = document.createDocumentFragment(),
     tw = sh.font === 'typewriter' || sh.font === 'lead';
@@ -225,26 +233,45 @@ export function renderType(tl: HTMLElement, sh: TypeSheet, caret: boolean, newFr
 
 /* ---------- 格位排版（移動過打字頭的信紙） ---------- */
 
+const FLOW_AS_GRID = true;
+
+/** 信紙圖的 1 px 是紙寬的百分之幾（組員的圖 1698 × 2264，鋪滿整張紙、靠上） */
+const IMG = 100 / 1698;
 /**
- * 格位排版的版面（單位 cqw，.pw 的寬度＝100）。半格數、行數在 engine 的 paperGrid；
- * 這裡的寬度要等於 CSS 裡的內文寬（prototype.css 的 .paper／.type-layer），格子才會對齊橫線、稿紙格、八行箋的直線。
- * inl：一行的長度（直書是內文高）；lh：行距；fs：字級。
+ * 格子在紙上的位置（單位：紙寬的 1/100，也就是 .pw 裡的 cqw）。半格數、行數在 engine 的 paperGrid。
+ * 信紙的數字量自組員手繪的信紙圖（public/newart 的 横纸-正／格纸-正／竖纸-正，D-061），新書桌（ndPaper.ts）與其他頁面共用這一份：
+ * - 橫線紙：30 條線，第一條 y=327、間距 61.97，線從 x=150 到 1544；字寫在線上，所以第一行從 265 開始
+ * - 稿紙：20 × 22 格，格子 68.5 見方，列距 91.33（兩列之間有空隙）；一行的範圍以格子為中心上下各多半個空隙
+ * - 直式紙：12 直行，行寬 111.6，框線 x=178–1517.5、y=118.5–2105.5
+ * x0：內文左邊（直書是右邊）；y0：上邊；inl：一行的長度（直書是內文高）；lh：行距；fs：字級。
  */
-const GRID_CSS = {
-  letter: { inl: 84, lh: 5.6, fs: 3.1 },
-  grid: { inl: 84, lh: 5.25, fs: 3.255 },
-  bahang: { inl: 123.4, lh: 11, fs: 5.5 },
-  postcard: { inl: 46.8, lh: 4.4, fs: 2.5 },
-} as const;
+export interface PaperBox {
+  x0: number;
+  y0: number;
+  inl: number;
+  lh: number;
+  fs: number;
+}
+const GRID_CSS: Record<'letter' | 'grid' | 'bahang' | 'postcard', PaperBox> = {
+  letter: { x0: 150 * IMG, y0: 265.5 * IMG, inl: 1394 * IMG, lh: 61.97 * IMG, fs: 2.6 },
+  grid: { x0: 162.5 * IMG, y0: 107.1 * IMG, inl: 1370 * IMG, lh: 91.33 * IMG, fs: 2.75 },
+  bahang: { x0: 1517.5 * IMG, y0: 118.5 * IMG, inl: 1987 * IMG, lh: 111.625 * IMG, fs: 3.6 },
+  postcard: { x0: 5, y0: 5, inl: 46.8, lh: 4.4, fs: 2.5 },
+};
 /** 明信片：type-layer 左邊到中間分隔線的距離（cqw）；分隔線右邊是地址、郵票 */
 const POSTCARD_DIVIDER = 50.8;
 
-const gridCss = (p: PaperRef) => GRID_CSS[p.kind === 'postcard' ? 'postcard' : p.style === 'grid' ? 'grid' : p.style === 'bahang' ? 'bahang' : 'letter'];
+export const paperBox = (p: PaperRef): PaperBox => GRID_CSS[p.kind === 'postcard' ? 'postcard' : p.style === 'grid' ? 'grid' : p.style === 'bahang' ? 'bahang' : 'letter'];
 
 function renderGrid(tl: HTMLElement, sh: TypeSheet & { cursor: Cell }, caret: boolean, newFrom: number): void {
   const g = paperGrid(sh);
-  const k = gridCss(sh);
+  const k = paperBox(sh);
   tl.classList.add('gridded');
+  // 信紙：內文框直接擺在信紙圖的格線上（明信片維持原本的左右兩欄）
+  tl.style.setProperty('--gx', `${g.vertical ? k.x0 - g.rows * k.lh : k.x0}cqw`);
+  tl.style.setProperty('--gy', `${k.y0}cqw`);
+  tl.style.setProperty('--gw', `${g.vertical ? g.rows * k.lh : k.inl}cqw`);
+  tl.style.setProperty('--gh', `${g.vertical ? k.inl : g.rows * k.lh}cqw`);
   tl.style.setProperty('--uw', `${k.inl / g.units}cqw`);
   tl.style.setProperty('--lh', `${k.lh}cqw`);
   tl.style.setProperty('--gfs', `${k.fs}cqw`);
@@ -311,7 +338,7 @@ export function cellFromPoint(tl: HTMLElement, sh: PaperRef, x: number, y: numbe
   const pw = (tl.closest('.pw') as HTMLElement | null) ?? tl;
   const cq = pw.clientWidth / 100;
   const g = paperGrid(sh);
-  const k = gridCss(sh);
+  const k = paperBox(sh);
   const uw = (k.inl * cq) / g.units,
     lh = k.lh * cq;
   const r = tl.getBoundingClientRect();

@@ -67,6 +67,7 @@ export {
   handArea,
   inkOf,
   isBlank,
+  layoutFlow,
   nextFreeInRow,
   normCursor,
   occupancy,
@@ -135,6 +136,8 @@ export interface ApiError {
 export interface UserDTO {
   id: string;
   email: string;
+  /** 還沒登入、先寫信的暫時帳號（D-056）：只能寫信，登入後才補上信箱。email 是 guest:<id>，不是真的信箱 */
+  guest?: boolean;
 }
 
 /* ---------- 書桌 ---------- */

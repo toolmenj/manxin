@@ -1,7 +1,7 @@
 /** 前往郵局、櫃台、投郵筒 */
 import { MODES, PLACES, tripMin } from '@manxin/engine';
 import type { FastifyInstance } from 'fastify';
-import { requireUser, user } from '../app.ts';
+import { requireMember, user } from '../app.ts';
 import {
   appendEnvelope,
   confirmAddress,
@@ -34,7 +34,7 @@ export async function postRoutes(app: FastifyInstance) {
   }));
 
   await app.register(async (r) => {
-    r.addHook('preHandler', requireUser);
+    r.addHook('preHandler', requireMember);
 
     r.post<IdP & { Body: { place: string; mode: 'walk' | 'bike' | 'car'; box: 'green' | 'red' } }>(
       '/letters/:id/trip',

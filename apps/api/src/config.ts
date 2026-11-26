@@ -105,7 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     dbSsl: bool('DB_SSL', false),
     appSecret,
     mailer: mailerRaw === 'smtp' ? 'smtp' : 'console',
-    mailFrom: env.MAIL_FROM ?? '慢信 <letters@manxin.example>',
+    mailFrom: env.MAIL_FROM ?? '如今也慢 <letters@manxin.example>',
     smtp: {
       host: env.SMTP_HOST ?? 'smtp.gmail.com',
       port: int('SMTP_PORT', 465, 1, 65535),

@@ -3,7 +3,7 @@ import { requireUser, user } from '../app.ts';
 import { byIp, HOUR, limit, MIN } from '../lib/rateLimit.ts';
 import { normEmail } from '../lib/crypto.ts';
 import { isAdmin } from '../services/admin.ts';
-import { logout, requestMagicLink, SESSION_COOKIE, verifyMagicLink } from '../services/auth.ts';
+import { logout, requestMagicLink, SESSION_COOKIE, startGuest, verifyMagicLink } from '../services/auth.ts';
 
 export async function authRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
@@ -21,7 +21,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
-      await requestMagicLink(ctx, req.body.email);
+      await requestMagicLink(ctx, req.body.email, req.user?.guest ? req.user.id : null);
       return reply.status(202).send({ ok: true });
     },
   );
@@ -46,6 +46,14 @@ export async function authRoutes(app: FastifyInstance) {
       return { user: r.user };
     },
   );
+
+  // 還沒登入就先寫信（D-056）：開暫時帳號。已經有登入狀態（正式或暫時）就沿用，不會重開
+  app.post('/auth/guest', { preHandler: limit([{ name: 'guest-ip', max: 20, windowMs: HOUR, key: byIp }]) }, async (req, reply) => {
+    if (req.user) return { user: req.user };
+    const r = await startGuest(ctx);
+    reply.setCookie(SESSION_COOKIE, r.sessionToken, { path: '/', httpOnly: true, sameSite: 'lax', secure: ctx.cfg.isProd, expires: new Date(r.expiresAt) });
+    return { user: r.user };
+  });
 
   app.post('/auth/logout', async (req, reply) => {
     await logout(ctx, req.cookies[SESSION_COOKIE]);

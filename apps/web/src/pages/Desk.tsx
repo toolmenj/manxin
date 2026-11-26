@@ -26,7 +26,7 @@ import { useApp } from '../state/app.tsx';
 const STYLE_OPTS: [SheetDTO['style'], string][] = [
   ['lined', '橫線信紙'],
   ['bahang', '八行箋（直書）'],
-  ['grid', '稿紙（16×20）'],
+  ['grid', '稿紙（20×22）'],
   ['plain', '空白'],
   ['custom', '自訂圖樣'],
 ];

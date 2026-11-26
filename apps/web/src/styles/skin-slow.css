@@ -1,0 +1,181 @@
+/*
+ * 「如今也慢」新美術套在原本的頁面上（郵局、櫃台、追蹤、收信、收藏、字紙冢、帳號、條款、管理…）。
+ *
+ * 組員只畫了封面與書桌；其他頁面的版面與操作不動，只把顏色、字、外框、按鈕換成同一套：
+ * 白底＋紙紋、藍墨色、宋體、手繪鉛筆框（窗口.png）、藍色水彩筆觸（语言-单行.png）。
+ * 開關在 <html data-skin="slow">（main.tsx）。規則都寫在 :root[data-skin="slow"] 底下，
+ * 拿掉那個屬性就回到原本的樣子。封面、書桌、登入頁是 .nd 自己的樣式（newdesk/），不受這裡影響。
+ */
+:root[data-skin="slow"]{
+  --desk:#FFFFFF; --surface:#FFFFFF; --surface-2:#EEF0FB; --ink:#292F48; --muted:#555B78; --line:#C9CDE3;
+  --post:#555EAA; --post-ink:#FFFFFF; --seal:#8F3443; --seal-ink:#FFFFFF; --mustard:#8A91C1;
+  --kraft:#EDE9DF; --kraft-ink:#292F48;
+  --paper:#FFFFFF; --paper-ink:#292F48; --rule:#C9CDE3; --margin:#C9A3AB; --bahang:#8F3443;
+  --warn-bg:#EEF0FB; --warn-ink:#39427E;
+  --shadow:0 6px 16px rgba(38,54,84,.07);
+  --ui:'Songti SC','Songti TC',SimSun,'Noto Serif TC','Yu Mincho',serif;
+  --display:'Songti SC','Songti TC',SimSun,'Noto Serif TC','Yu Mincho',serif;
+  --hand:'Songti SC','Songti TC',SimSun,'Noto Serif TC','Yu Mincho',serif;
+  --mono:'Songti SC','Songti TC',SimSun,'Noto Serif TC',ui-monospace,monospace;
+  --desk-text:#555B78; --desk-strong:#292F48;
+  --nd-wash:url('/newart/语言-单行.png');
+  --nd-frame:url('/newart/窗口.png');
+}
+
+/* 底：白底＋組員的紙紋；舊的泛黃暗角與顆粒拿掉 */
+:root[data-skin="slow"] body{background:#fff;font-size:16px;line-height:1.75;font-weight:400;color:var(--ink)}
+:root[data-skin="slow"] body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;mix-blend-mode:multiply;opacity:.13;background:url('/newart/纸纹通用正片叠底.png') center/cover no-repeat}
+:root[data-skin="slow"] body::after{display:none}
+:root[data-skin="slow"] #root{position:relative;z-index:1}
+:root[data-skin="slow"] :focus-visible{outline:2px dashed #6C78B4;outline-offset:3px}
+:root[data-skin="slow"] ::selection{background:#DDE1F6;color:var(--ink)}
+:root[data-skin="slow"] a{color:#555EAA;text-decoration:none;border-bottom:1px dashed #8A91C1}
+:root[data-skin="slow"] a:hover{color:#6072BF}
+
+/* 頁首：白底、一道虛線；分頁用藍墨字，所在的那一頁墊一筆水彩 */
+:root[data-skin="slow"] .top{background:rgba(255,255,255,.94);border-bottom:1px dashed #B9BEDD;box-shadow:none}
+:root[data-skin="slow"] .logo{font:700 26px/1 var(--display);letter-spacing:.1em;color:#39427E}
+:root[data-skin="slow"] .motto{font:400 14px/1.2 var(--display);color:var(--muted)}
+:root[data-skin="slow"] nav.tabs{gap:2px 6px}
+:root[data-skin="slow"] nav.tabs button{font:700 16px/1.4 var(--display);color:#555EAA;border-radius:0;padding:7px 12px;background:transparent}
+:root[data-skin="slow"] nav.tabs button:hover{color:#6072BF}
+:root[data-skin="slow"] nav.tabs button[aria-current="page"]{background:var(--nd-wash) center/100% 78% no-repeat;color:#292F48}
+:root[data-skin="slow"] nav.tabs .n{font:700 12px var(--display);color:#8F3443}
+:root[data-skin="slow"] .clock{font:400 13px var(--display);color:var(--muted)}
+:root[data-skin="slow"] .ff summary{border:0;border-bottom:1px dashed #8A91C1;border-radius:0;color:#555EAA;font:700 14px var(--display);padding:3px 2px}
+:root[data-skin="slow"] .ffm{border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;border-radius:0;background:#fff;box-shadow:var(--shadow)}
+
+/* 標題與說明字 */
+:root[data-skin="slow"] .h2{font:700 22px/1.4 var(--display);letter-spacing:.05em;color:#292F48}
+:root[data-skin="slow"] .label{font-size:13px;font-weight:700;color:#555EAA;letter-spacing:.1em}
+:root[data-skin="slow"] .hint{font-size:14px;color:var(--muted);line-height:1.7}
+:root[data-skin="slow"] b,:root[data-skin="slow"] strong{font-weight:700}
+
+/* 外框：手繪鉛筆框（四個角不變形，四條邊拉長） */
+:root[data-skin="slow"] .panel,
+:root[data-skin="slow"] .mbox,
+:root[data-skin="slow"] .mail,
+:root[data-skin="slow"] .legal{background:#fff;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;border-radius:0;box-shadow:none}
+:root[data-skin="slow"] .mbox{box-shadow:var(--shadow)}
+:root[data-skin="slow"] .modal{background:rgba(255,255,255,.72);backdrop-filter:blur(2px);animation:none}
+:root[data-skin="slow"] .alert{background:var(--nd-wash) center/100% 100% no-repeat;color:#292F48;border-radius:0;padding:14px 22px}
+:root[data-skin="slow"] .empty{color:var(--muted)}
+:root[data-skin="slow"] .empty h2{color:#292F48;font:700 22px/1.4 var(--display)}
+
+/* 按鈕：一筆水彩當底；主要的字深一點，次要的只留虛線 */
+:root[data-skin="slow"] .btn{border:0;border-radius:0;background:var(--nd-wash) center/100% 100% no-repeat;color:#39427E;font:700 16px/1.4 var(--display);letter-spacing:.06em;padding:8px 18px}
+:root[data-skin="slow"] .btn:hover{color:#6072BF}
+:root[data-skin="slow"] .btn.primary{color:#1F2650}
+:root[data-skin="slow"] .btn.red,:root[data-skin="slow"] .btn.danger{background:none;color:#8F3443;border-bottom:1px dashed #8F3443;padding-inline:4px}
+:root[data-skin="slow"] .btn.ghost{background:none;color:#555EAA;border-bottom:1px dashed #8A91C1;padding-inline:4px}
+:root[data-skin="slow"] .btn.small{font-size:14.5px;padding:5px 13px}
+:root[data-skin="slow"] .btn.ghost.small,:root[data-skin="slow"] .btn.red.small{padding-inline:3px}
+:root[data-skin="slow"] .btn.big{font-size:18px;padding:12px 30px}
+:root[data-skin="slow"] .seg{border:0;border-radius:0;background:none;gap:4px}
+:root[data-skin="slow"] .seg button{font:700 15px var(--display);color:#555EAA;padding:6px 13px}
+:root[data-skin="slow"] .seg button+button{border-left:0}
+:root[data-skin="slow"] .seg button[aria-pressed="true"]{background:var(--nd-wash) center/100% 86% no-repeat;color:#1F2650}
+:root[data-skin="slow"] .chip{border-radius:0;border:0;border-bottom:1px dashed var(--line);font-size:13px;font-weight:700;padding:1px 4px}
+:root[data-skin="slow"] .chip.ok,:root[data-skin="slow"] .chip.go{background:none;color:#555EAA;border-bottom-color:#8A91C1}
+:root[data-skin="slow"] .chip.warn{background:none;color:#39427E}
+:root[data-skin="slow"] .chip.bad{background:none;color:#8F3443;border-bottom-color:#C9A3AB}
+
+/* 輸入：不要方框，底下一筆水彩當底線 */
+:root[data-skin="slow"] input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+:root[data-skin="slow"] select,
+:root[data-skin="slow"] textarea{border:0;border-radius:0;background:var(--nd-wash) center bottom/100% 6px no-repeat;padding:7px 4px 10px;font-family:var(--display);color:#292F48;box-shadow:none}
+:root[data-skin="slow"] textarea{background:#fff;border:1px dashed #B9BEDD;padding:8px 10px}
+:root[data-skin="slow"] input::placeholder,:root[data-skin="slow"] textarea::placeholder{color:#A3A8C2}
+:root[data-skin="slow"] .envform input{border-bottom:0;font:400 16px/1.5 var(--display)}
+:root[data-skin="slow"] .envform input:focus{border-bottom:0}
+
+/* 表格、清單、頁尾 */
+:root[data-skin="slow"] .admin-table th,:root[data-skin="slow"] .admin-table td{border-bottom:1px dashed var(--line)}
+:root[data-skin="slow"] .admin-table th{color:#555EAA;font-weight:700}
+:root[data-skin="slow"] .site-foot{color:var(--muted);opacity:1;font-size:14px}
+:root[data-skin="slow"] .site-foot a{color:#555EAA}
+:root[data-skin="slow"] #toast{background:#fff;color:#292F48;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;border-radius:0;box-shadow:var(--shadow);font:700 15px var(--display)}
+
+/* ---------- 各頁面裡原本做成實物樣子的東西 ---------- */
+/* 模擬時間：原本是綠色液晶 */
+:root[data-skin="slow"] #clockTxt{background:none;color:#39427E;padding:0;box-shadow:none;font:700 15px var(--display);letter-spacing:.04em}
+
+/* 櫃台、開信的桌面、收藏與字紙冢的展示櫃：原本是木頭，改成白紙上的鉛筆框 */
+:root[data-skin="slow"] :is(.stage,.ct-table,.rv-table,.tomb-grid){background:#fff!important;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;border-radius:0;box-shadow:none!important}
+:root[data-skin="slow"] :is(.ct-table,.rv-table,.tomb-grid)::before,
+:root[data-skin="slow"] :is(.ct-table,.rv-table,.tomb-grid)::after{display:none}
+:root[data-skin="slow"] .tomb-grid .plaque{background:var(--nd-wash) center/100% 100% no-repeat;color:#1F2650;box-shadow:none;font:700 15px/1.3 var(--display);transform:none}
+:root[data-skin="slow"] .tomb-grid .tray-empty{color:var(--muted)}
+
+/* 紙與信封：白紙沒有陰影分不出邊，改用一圈鉛筆線 */
+:root[data-skin="slow"] .paper{box-shadow:0 0 0 1px #B8BCCB,0 4px 12px rgba(38,54,84,.06)}
+:root[data-skin="slow"] .pk-face{box-shadow:0 0 0 1px #B8BCCB,0 4px 12px rgba(38,54,84,.06)}
+:root[data-skin="slow"] .envf{box-shadow:0 0 0 1px #B8BCCB,0 4px 12px rgba(38,54,84,.06)}
+:root[data-skin="slow"] .uenv{background:#fff;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;border-radius:0;box-shadow:none;padding:10px 12px}
+:root[data-skin="slow"] .uenv .to{font:700 18px var(--display)}
+:root[data-skin="slow"] .uenv .ex{font:400 15px/1.7 var(--display)}
+:root[data-skin="slow"] .uenv .btn{background:var(--nd-wash) center/100% 100% no-repeat;color:#39427E}
+
+/* 一列一列可以點的項目（郵局的地點、追蹤的信、信封樣式）：虛線框，選到的墊一筆水彩 */
+:root[data-skin="slow"] :is(.place,.ship,.eo){background:#fff;border:1px dashed #B9BEDD;border-radius:0;box-shadow:none;font-family:var(--display)}
+:root[data-skin="slow"] :is(.place,.ship,.eo):hover{border-color:#6C78B4}
+:root[data-skin="slow"] :is(.place,.ship,.eo):is(.on,.sel,.active,[aria-pressed="true"],[aria-current="true"],[aria-selected="true"]){border-style:solid;border-color:#6C78B4;background:#F4F5FC}
+:root[data-skin="slow"] .place .d,:root[data-skin="slow"] .ship .no{font-family:var(--display)}
+:root[data-skin="slow"] .map{border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;border-radius:0;background:#fff}
+/* 信紙：原本蓋一層泛黃的舊紙色，改成跟新書桌同一張紙紋 */
+:root[data-skin="slow"] .paper::after{background:url('/newart/纸纹通用正片叠底.png') center/cover no-repeat;opacity:.13;mix-blend-mode:multiply}
+/* 直排的區塊裡，按鈕不要被拉成整排寬（水彩筆觸會被拉得很長） */
+:root[data-skin="slow"] .btn{align-self:flex-start;justify-self:start}
+
+/* ---------- 追蹤：上面地圖路線，下面直的時間線（由新到舊） ---------- */
+:root[data-skin="slow"] .trackmap{margin:0;background:#fff;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;overflow:hidden}
+:root[data-skin="slow"] .trackmap svg{display:block;width:100%;height:auto;max-height:min(58vh,420px);background:#F7F8FD}
+.trackmap .tm-land{fill:#fff;stroke:#9CA0B5;stroke-width:1.6;stroke-linejoin:round}
+.trackmap .tm-route{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.trackmap .tm-todo{stroke:#B9BEDD;stroke-width:3;stroke-dasharray:2 8}
+.trackmap .tm-done{stroke:#555EAA;stroke-width:5}
+.trackmap .tm-stop{fill:#fff;stroke:#B9BEDD;stroke-width:2}
+.trackmap .tm-stop.tm-passed{stroke:#555EAA}
+.trackmap .tm-here{fill:#555EAA;stroke:#fff;stroke-width:3}
+.trackmap[data-state="returned"] .tm-done,.trackmap[data-state="returned"] .tm-stop.tm-passed{stroke:#8F3443}
+.trackmap[data-state="returned"] .tm-here,.trackmap[data-state="returned"] .tm-badge{fill:#8F3443}
+.trackmap .tm-bubble rect,.trackmap .tm-bubble>path:first-of-type{fill:#fff;stroke:#C9CDE3;stroke-width:1.2}
+.trackmap .tm-bubble>path:first-of-type{stroke-linejoin:round}
+.trackmap .tm-badge{fill:#555EAA}
+.trackmap .tm-badge-soft{fill:#EEF0FB}
+.trackmap .tm-check{fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.trackmap .tm-text{font:700 16px var(--display);fill:#292F48}
+.trackmap .tm-fa{font:700 12px var(--display);fill:#555EAA}
+.trackmap .tm-stops{display:flex;flex-wrap:wrap;gap:4px 0;padding:10px 12px 6px;font-size:13.5px;color:#8a8fa8;border-top:1px dashed #C9CDE3;background:#fff}
+.trackmap .tm-stops span+span::before{content:'→';margin:0 8px;color:#B9BEDD}
+.trackmap .tm-stops .tm-passed{color:#39427E;font-weight:700}
+
+:root[data-skin="slow"] .tl.tl-v{position:relative;margin-left:6px;padding-left:26px;border-left:2px solid #DDE0F0}
+:root[data-skin="slow"] .tl.tl-v li{display:block;position:relative;padding:0 0 22px;border-top:0;background:none}
+:root[data-skin="slow"] .tl.tl-v li:last-child{padding-bottom:2px}
+:root[data-skin="slow"] .tl.tl-v li::before{content:'';position:absolute;left:-33px;top:9px;width:10px;height:10px;border-radius:50%;background:#C9CDE3;box-shadow:0 0 0 4px #fff}
+:root[data-skin="slow"] .tl.tl-v li.latest::before{left:-37px;top:5px;width:18px;height:18px;background:#555EAA;box-shadow:0 0 0 4px #fff,0 0 0 9px #EEF0FB}
+:root[data-skin="slow"] .tl.tl-v .tl-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+:root[data-skin="slow"] .tl.tl-v .tx{font:700 17px/1.5 var(--display);color:#292F48}
+:root[data-skin="slow"] .tl.tl-v li.latest .tx{font-size:20px;color:#555EAA}
+:root[data-skin="slow"] .tl.tl-v time{font:400 14.5px var(--display);color:#8a8fa8}
+:root[data-skin="slow"] .tl.tl-v li.latest time{color:#555EAA}
+:root[data-skin="slow"] .tl.tl-v .pl{margin-top:3px;font-size:15px;line-height:1.7;color:var(--muted)}
+:root[data-skin="slow"] .tl.tl-v li.warn .tx{color:#39427E}
+:root[data-skin="slow"] .tl.tl-v li.bad .tx{color:#8F3443}
+:root[data-skin="slow"] .tl.tl-v li.bad.latest::before{background:#8F3443}
+:root[data-skin="slow"] .tl.tl-v li.ok .tx{color:#555EAA}
+:root[data-skin="slow"] .bigno{font:700 26px/1.2 var(--display);letter-spacing:.06em;color:#292F48}
+:root[data-skin="slow"] .kv b{font:700 15px var(--display)}
+:root[data-skin="slow"] .calc{background:#fff;border:1px dashed #C9CDE3;border-radius:0;font-size:14px}
+:root[data-skin="slow"] .calc b{font-family:var(--display);font-weight:700}
+
+/* ---------- 櫃台：三個步驟；信封、郵票、郵戳章點一下換 ---------- */
+.ct-tap{cursor:pointer}
+.ct-envname{display:block;text-align:center;margin-top:8px}
+.steps.steps3{flex-direction:row;flex-wrap:wrap;gap:6px 14px;width:100%;padding:0 0 12px;margin:0;border-bottom:1px dashed #C9CDE3;font:700 15px var(--display);color:#8a8fa8}
+.steps.steps3 li{display:flex;align-items:center;gap:6px}
+.steps.steps3 .sn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px solid #B9BEDD;font-size:13px;color:#555EAA;background:#fff}
+.steps.steps3 li.ok{color:#39427E}
+.steps.steps3 li.ok .sn{background:#555EAA;border-color:#555EAA;color:#fff}
+.ct-uploads{gap:6px 16px}

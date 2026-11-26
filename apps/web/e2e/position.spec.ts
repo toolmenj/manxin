@@ -15,8 +15,10 @@ async function login(page: Page, email: string) {
   const token = r.mails.find((m: { meta: { kind: string } }) => m.meta.kind === 'login').meta.token;
   await page.goto('/login?token=' + token);
   // D-030：登入連結要按一下才登入（郵件掃描器打開連結不會把它用掉）
-  await page.getByRole('button', { name: '登入慢信' }).click();
+  await page.getByRole('button', { name: '登入如今也慢' }).click();
   await page.waitForURL('**/desk');
+  // 登入後進的是新書桌；這支測試驗的是舊書桌的功能，搬到 /classic/desk 了
+  await page.goto('/classic/desk');
 }
 
 type Sheet = { chars: { c: string; p?: [number, number] }[]; strokes: { pts: number[][] }[]; cursor?: [number, number] | null };
@@ -41,8 +43,9 @@ test('移到某一行寫字：點第 6 行、方向鍵往下，字落在選的�
   const tl = page.locator('#pw .type-layer');
   const box = (await tl.boundingBox())!;
   const pwW = await page.locator('#pw').evaluate((e) => e.clientWidth);
-  const lh = 0.056 * pwW,
-    cell = (0.84 * pwW) / 27;
+  // 組員的橫線紙（圖寬 1698）：行距 61.97、內文寬 1394、一行 27 字（D-061）
+  const lh = (61.97 / 1698) * pwW,
+    cell = ((1394 / 1698) * pwW) / 27;
 
   // 點第 6 行（r=5）第 4 格（u=6）
   await page.mouse.click(box.x + cell * 3 + cell / 2, box.y + lh * 5 + lh / 2);

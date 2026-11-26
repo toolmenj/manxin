@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api, attachmentUrl, isApiError, type OutboxMail } from '../api/client.ts';
 import { Empty, Html, SheetThumb } from '../components/common.tsx';
+import { TrackMap } from '../components/TrackMap.tsx';
 import { returnPostmarkSVG } from '../lib/art.ts';
 import { viewSheet, type ViewSheet } from '../lib/paper.ts';
 import { fmt, hrs } from '../lib/time.ts';
@@ -122,37 +123,24 @@ export function TrackPage() {
   );
 }
 
+/** 上面一張地圖畫路線與目前狀態（components/TrackMap.tsx） */
 function Route({ stops, reached, state }: { stops: string[]; reached: number; state: ShipState }) {
-  return (
-    <div className="route">
-      <ol>
-        {stops.map((s, i) => (
-          <li key={i} className={`${i <= reached ? 'done' : ''} ${i === Math.min(reached, stops.length - 1) && state === 'transit' ? 'now' : ''}`}>
-            <span className="p"></span>
-            <span>{s}</span>
-          </li>
-        ))}
-        <li className={state !== 'transit' ? 'done' : ''}>
-          <span className="p"></span>
-          <span>收件人信箱</span>
-        </li>
-      </ol>
-    </div>
-  );
+  return <TrackMap stops={stops} reached={reached} state={state} label={STATE[state][0]} />;
 }
 
+/** 下面一條直的時間線，由新到舊：最新的一筆最醒目，每筆是「發生什麼事＋時間」，底下一行地點 */
 function Timeline({ events }: { events: TrackDTO['events'] }) {
   return (
     <div className="section">
       <span className="label">物流紀錄</span>
-      <ul className="tl">
+      <ul className="tl tl-v">
         {events.map((e, i) => (
-          <li key={i} className={e.k || ''}>
-            <time>{fmt(e.t)}</time>
-            <div>
-              <div className="tx">{e.tx}</div>
-              <div className="pl">{e.pl}</div>
+          <li key={i} className={(e.k || '') + (i === 0 ? ' latest' : '')}>
+            <div className="tl-head">
+              <span className="tx">{e.tx}</span>
+              <time>{fmt(e.t)}</time>
             </div>
+            <div className="pl">{e.pl}</div>
           </li>
         ))}
       </ul>

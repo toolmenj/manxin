@@ -1,6 +1,10 @@
 /**
- * 郵局櫃台：選信封／郵票／郵戳與上傳、確認地址、信封上寫字、徒手摺信、裝信（裝不下看 TOO_WIDE／TOO_LONG）、
- * 封口、拖曳貼郵票與蓋郵戳、拖進郵筒。每個動作都先送到後端，伺服器說了算；動畫只是表現。
+ * 郵局櫃台，三個步驟（使用者決定，2026-11-25）：1 確認地址 → 2 裝進信封 → 3 拖進郵筒。
+ * - 信封、郵票、郵戳章：點一下換下一種；也可以上傳自己的圖（小按鈕）。
+ * - 「裝進信封」一次做完：照信封大小把信摺好、放進去、封口（想自己摺也可以，從紙邊往內拖）。
+ * - 郵票、郵戳可以自己拖到信封上想要的位置；沒貼郵票就投，會先幫忙貼在右上角。
+ * - 信封上寫字是選填。
+ * 每個動作都先送到後端，伺服器說了算；動畫只是表現。
  */
 import type { CounterDTO, EnvAddress, EnvelopeKind, FoldEdge, LetterDTO, PostmarkId, StampId, Stroke, TripDTO } from '@manxin/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -172,8 +176,11 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
       return;
     }
     if (zone || e.button > 0) return;
-    if (cc.missing.length) {
-      toast('還不能寄：' + cc.missing.map((m) => MISSING_LABEL[m]).join('、') + '。');
+    // 只差郵票：照樣可以拖去投，放開的時候會先幫忙貼在右上角
+    const todo = cc.missing.filter((m) => m !== 'STAMP');
+    if (todo.length) {
+      // 信還沒裝進去：點信封是換下一種（onClick 的 nextEnv）；已經不能換了才提醒還差什麼
+      if (cc.envLocked) toast('還不能寄：' + todo.map((m) => MISSING_LABEL[m]).join('、') + '。');
       return;
     }
     dragEnvelope(e);
@@ -203,6 +210,72 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
     z.addEventListener('pointerup', upf);
   };
 
+  /* ---------- 點一下換下一種 ---------- */
+  const nextEnv = () => {
+    const cc = cRef.current;
+    if (!cc || cc.env === 'card' || cc.envLocked) return;
+    const list: EnvelopeKind[] = ['post', 'kraft', 'chinese', 'wax', ...(cc.skinAttachmentId ? (['custom'] as EnvelopeKind[]) : [])];
+    void patchCounter({ env: list[(list.indexOf(cc.env) + 1) % list.length]! });
+  };
+  const nextStamp = () => {
+    const cc = cRef.current;
+    if (!cc || cc.stampPos) return;
+    const list = Object.keys(STAMPS) as StampId[];
+    // 正在用自己上傳的郵票：點一下回到第一張內建的
+    void patchCounter({ stamp: cc.stampAttachmentId ? list[0]! : list[(list.indexOf(cc.stamp) + 1) % list.length]! });
+  };
+  const nextPm = () => {
+    const cc = cRef.current;
+    if (!cc || cc.pmPos) return;
+    const list = Object.keys(PMS) as PostmarkId[];
+    void patchCounter({ pm: cc.pmAttachmentId ? list[0]! : list[(list.indexOf(cc.pm) + 1) % list.length]! });
+  };
+  /** 按下去到放開，手指（滑鼠）幾乎沒動：算「點一下」，不算拖 */
+  const isTap = (e: { clientX: number; clientY: number }, px: number, py: number) => Math.hypot(px - e.clientX, py - e.clientY) < 6;
+
+  /* ---------- 第 2 步：裝進信封（摺好、放進去、封口，一次做完） ---------- */
+  const [packing, setPacking] = useState(false);
+  const packUp = async () => {
+    let cc = cRef.current;
+    if (!cc || cc.env === 'card' || packing || (cc.inserted && cc.sealed)) return;
+    setPacking(true);
+    try {
+      if (!cc.inserted) {
+        // 還裝不下就摺：哪一邊超過信封，就把那一邊平均摺成剛好放得進去的份數（A4 放進橫式信封就是三摺）
+        for (let i = 0; i < 6 && cc.pack; i++) {
+          const E = ENVS[cc.env] || ENVS.kraft,
+            P = cc.pack,
+            pw = P.x1 - P.x0,
+            ph = P.y1 - P.y0,
+            [w, h] = cc.rot ? [ph, pw] : [pw, ph],
+            TOL = 0.004;
+          const wide = w > E.w + TOL,
+            long = h > E.h + TOL;
+          if (!wide && !long) break;
+          // 「寬」對到信紙的哪一邊，要看信有沒有轉 90 度放
+          const alongX = wide ? !cc.rot : cc.rot;
+          const size = alongX ? pw : ph,
+            parts = Math.max(2, Math.ceil(size / (wide ? E.w : E.h) - 1e-6)),
+            at = (alongX ? P.x0 : P.y0) + (size * (parts - 1)) / parts;
+          const n: CounterDTO = await api.fold(id, alongX ? 'r' : 'b', at);
+          cc = n;
+          cRef.current = n;
+          setC(n);
+          await wait(420);
+        }
+        await insertLetter();
+        // insertLetter 用 setC 更新，等畫面跟上再封口
+        await wait(120);
+        if (!cRef.current?.inserted) return;
+      }
+      await sealEnv();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      if (alive.current) setPacking(false);
+    }
+  };
+
   /* ---------- 拖進郵筒 ---------- */
   const dragEnvelope = (e: React.PointerEvent<HTMLDivElement>) => {
     const ev = envRef.current!;
@@ -219,6 +292,17 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
           M = 40;
         const onBox = (x: number, y: number) => x >= b.left - M && x <= b.right + M && y >= b.top - M && y <= b.bottom + M;
         if (!onBox(px, py) && !onBox(cx, cy)) return false;
+        // 沒貼郵票：先幫忙貼在右上角（明信片的郵票格也在右上）
+        if (!cRef.current?.stampPos) {
+          try {
+            const n = await api.stamp(id, { x: 0.87, y: 0.24, r: +jit(4).toFixed(1) });
+            cRef.current = n;
+            setC(n);
+          } catch (err) {
+            toast((err as Error).message);
+            return false;
+          }
+        }
         // 先送出，動畫同時播（動畫只是表現，不等它）
         const posting = api.postLetter(id).then(
           (s) => ({ ok: true as const, s }),
@@ -252,7 +336,12 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
     const cc = cRef.current;
     if (!cc) return;
     const p = counterPkg(cc);
-    dragPiece(e.currentTarget, e, stampArt(p.stamp, p.stampSrc), async (cx, cy) => {
+    const down = { clientX: e.clientX, clientY: e.clientY };
+    dragPiece(e.currentTarget, e, stampArt(p.stamp, p.stampSrc), async (cx, cy, _g, px, py) => {
+      if (isTap(down, px, py)) {
+        nextStamp();
+        return false;
+      }
       const b = $('#ctEnv .envf')!.getBoundingClientRect();
       if (cx < b.left || cx > b.right || cy < b.top || cy > b.bottom) return false;
       try {
@@ -271,7 +360,12 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
   };
 
   const dragPm = (e: React.PointerEvent<HTMLDivElement>) => {
-    dragPiece(e.currentTarget, e, rubberSVG(), async (cx, _cy, g) => {
+    const down = { clientX: e.clientX, clientY: e.clientY };
+    dragPiece(e.currentTarget, e, rubberSVG(), async (cx, _cy, g, px, ppy) => {
+      if (isTap(down, px, ppy)) {
+        nextPm();
+        return false;
+      }
       const b = $('#ctEnv .envf')!.getBoundingClientRect(),
         gr = g.getBoundingClientRect(),
         py = gr.bottom - 6;
@@ -342,7 +436,7 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
       });
       box.append(pkEl);
     }
-    if (info) info.textContent = cc.folds.length ? `摺了 ${cc.folds.length} 次。` : '還沒摺。按住信紙的邊緣往內拖。';
+    if (info) info.textContent = cc.folds.length ? `摺了 ${cc.folds.length} 次。` : '還沒摺。按「裝進信封」會幫你摺好；想自己摺，就按住信紙的邊緣往內拖。';
     foldGeo.current = { pkEl, face, sc, cx: aw / 2, cy: ah / 2 };
     if (!foldBusy.current) foldResume.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -660,29 +754,38 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
 
   if (!c || !pk) return <p className="hint">櫃台的人正在找信封…</p>;
   const lk = c.envLocked;
+  // 三個步驟。明信片不用信封，中間那一步是貼郵票
   const steps: [string, boolean][] = [
     ['確認地址', c.addrOk],
-    ...(pc
-      ? []
-      : ([
-          ['摺好、放進信封', c.inserted],
-          ['封口', c.sealed],
-        ] as [string, boolean][])),
-    ['貼郵票', !!c.stampPos],
-    ['蓋郵戳（可不蓋）', !!c.pmPos],
+    pc ? ['貼郵票', !!c.stampPos] : ['裝進信封', c.inserted && c.sealed],
     ['拖進郵筒', false],
   ];
+  const stampName = c.stampAttachmentId ? '自己上傳的' : STAMPS[c.stamp];
+  const pmName = c.pmAttachmentId ? '自己上傳的' : PMS[c.pm];
 
   return (
     <div className="counter">
       <div className="ct-table">
         <div className="ct-head">
           <h2 className="h2">{trip.placeName}・櫃台</h2>
-          <span className="hint">東西都攤在桌上。摺信、貼郵票、蓋郵戳都沒有輔助線，也不能重來。</span>
+          <span className="hint">東西都攤在桌上。信封、郵票、郵戳章點一下可以換；貼上去、蓋下去就不能重來。</span>
         </div>
         <div className="ct-main">
           <div className={'ct-envwrap' + (c.env === 'chinese' ? ' v' : '')}>
-            <div id="ctEnv" className="ct-env" ref={envRef} onPointerDown={onEnvPointerDown} />
+            <div
+              id="ctEnv"
+              className={'ct-env' + (!pc && !lk && !zone ? ' ct-tap' : '')}
+              ref={envRef}
+              onPointerDown={onEnvPointerDown}
+              onClick={() => !zone && nextEnv()}
+              title={!pc && !lk ? '點一下換信封' : undefined}
+            />
+            {!pc && (
+              <span className="hint ct-envname" id="envName">
+                {(ENVS[c.env] || ENVS.kraft).label}・{(ENVS[c.env] || ENVS.kraft).sub}
+                {!lk && '（點信封換一種）'}
+              </span>
+            )}
             <textarea ref={eimeRef} id="eime" className="ime" aria-label="在信封上打字" autoComplete="off" spellCheck={false} />
           </div>
           <div className="ct-box" id="ctBox" ref={boxRef}>
@@ -704,14 +807,19 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
               {c.stampPos ? (
                 <span className="hint">郵票貼好了。</span>
               ) : (
-                <div className="tray-stamp" id="trayStamp" title="拖到信封上" onPointerDown={dragStamp} dangerouslySetInnerHTML={{ __html: stampArt(pk.stamp, pk.stampSrc) }} />
+                <div className="tray-stamp ct-tap" id="trayStamp" title="點一下換一張，拖到信封上貼" onPointerDown={dragStamp} dangerouslySetInnerHTML={{ __html: stampArt(pk.stamp, pk.stampSrc) }} />
               )}
               {c.pmPos ? (
                 <span className="hint">郵戳蓋好了。</span>
               ) : (
-                <div className="tray-pm" id="trayPm" title="拖到信封上蓋下去" onPointerDown={dragPm} dangerouslySetInnerHTML={{ __html: rubberSVG() }} />
+                <div className="tray-pm ct-tap" id="trayPm" title="點一下換一種，拖到信封上蓋" onPointerDown={dragPm} dangerouslySetInnerHTML={{ __html: rubberSVG() }} />
               )}
             </div>
+            <span className="hint" id="trayInfo">
+              {c.stampPos ? '' : `郵票：${stampName}。`}
+              {c.pmPos ? '' : `郵戳：${pmName}。`}
+              {(!c.stampPos || !c.pmPos) && '點一下換，拖到信封上就貼（蓋）上去。郵票沒貼的話，投遞時會幫你貼在右上角；郵戳可以不蓋。'}
+            </span>
             {L.attachments.length > 0 && !pc && (
               <>
                 <span className="label">附件</span>
@@ -724,107 +832,16 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
         </div>
       </div>
       <aside className="panel ct-side">
-        <div>
-          <button type="button" className="btn small ghost" id="goHome" onClick={() => void goHome()}>
-            先帶著信回家
-          </button>
-        </div>
-        {pc ? (
-          <p className="hint">明信片不用信封，地址和郵票直接在背面。</p>
-        ) : (
-          <div className="tgroup">
-            <span className="label">信封</span>
-            <div className="envopts">
-              {(Object.entries(ENVS) as [EnvelopeKind, (typeof ENVS)['post']][])
-                .filter(([k]) => k !== 'card')
-                .map(([k, v]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className="eo"
-                    data-env={k}
-                    aria-pressed={c.env === k}
-                    disabled={lk}
-                    onClick={() => {
-                      if (k === 'custom' && !c.skinAttachmentId) {
-                        envFileRef.current?.click();
-                        return;
-                      }
-                      void patchCounter({ env: k });
-                    }}
-                  >
-                    <b>{v.label}</b>
-                    <small>{v.sub}</small>
-                  </button>
-                ))}
-            </div>
-            <label className={'btn small' + (lk ? ' dis' : '')}>
-              上傳信封圖
-              <input
-                ref={envFileRef}
-                type="file"
-                accept="image/*"
-                hidden
-                disabled={lk}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  void uploadAnd(f, 'skin', (a) => ({ skinAttachmentId: a }));
-                }}
-              />
-            </label>
-          </div>
-        )}
-        <div className="tgroup">
-          <span className="label">郵票</span>
-          <div className="seg" id="stSeg2">
-            {(Object.entries(STAMPS) as [StampId, string][]).map(([k, v]) => (
-              <button key={k} type="button" data-v={k} aria-pressed={!c.stampAttachmentId && c.stamp === k} disabled={!!c.stampPos} onClick={() => void patchCounter({ stamp: k })}>
-                {v}
-              </button>
-            ))}
-          </div>
-          <label className={'btn small' + (c.stampPos ? ' dis' : '')}>
-            上傳郵票
-            <input
-              type="file"
-              accept="image/*"
-              hidden
-              disabled={!!c.stampPos}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                void uploadAnd(f, 'stamp', (a) => ({ stampAttachmentId: a }));
-              }}
-            />
-          </label>
-        </div>
-        <div className="tgroup">
-          <span className="label">郵戳</span>
-          <div className="seg" id="pmSeg">
-            {(Object.entries(PMS) as [PostmarkId, string][]).map(([k, v]) => (
-              <button key={k} type="button" data-v={k} aria-pressed={!c.pmAttachmentId && c.pm === k} disabled={!!c.pmPos} onClick={() => void patchCounter({ pm: k })}>
-                {v}
-              </button>
-            ))}
-          </div>
-          <label className={'btn small' + (c.pmPos ? ' dis' : '')}>
-            上傳郵戳
-            <input
-              type="file"
-              accept="image/*"
-              hidden
-              disabled={!!c.pmPos}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                void uploadAnd(f, 'postmark', (a) => ({ pmAttachmentId: a }));
-              }}
-            />
-          </label>
-        </div>
+        <ol className="steps steps3" id="steps">
+          {steps.map(([t, ok], i) => (
+            <li key={t} className={ok ? 'ok' : ''}>
+              <span className="sn">{ok ? '✓' : i + 1}</span> {t}
+            </li>
+          ))}
+        </ol>
+
         <div className="tgroup" style={{ width: '100%' }}>
-          <span className="label">地址</span>
+          <span className="label">1　確認地址</span>
           <div className="envform">
             {[0, 1].map((g) => (
               <div className="grp" key={g}>
@@ -844,6 +861,27 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
             {c.addrOk ? '地址確認過了・再看一次' : '確認地址'}
           </button>
         </div>
+
+        {pc ? (
+          <div className="tgroup">
+            <span className="label">2　貼郵票</span>
+            <p className="hint">明信片不用信封，地址和郵票直接在背面。把郵票拖上去，或直接投，會幫你貼在右上角。</p>
+          </div>
+        ) : (
+          <div className="tgroup">
+            <span className="label">2　裝進信封</span>
+            <button type="button" className={'btn' + (c.addrOk && !(c.inserted && c.sealed) ? ' primary' : '')} id="packBtn" disabled={packing || (c.inserted && c.sealed)} onClick={() => void packUp()}>
+              {c.inserted && c.sealed ? '裝好、封好了' : packing ? '裝信中…' : c.inserted ? '封口' : '裝進信封'}
+            </button>
+            <p className="hint">會照信封的大小把信摺好、放進去、封口。裝進去之後信封就不能換了。</p>
+          </div>
+        )}
+
+        <div className="tgroup">
+          <span className="label">3　拖進郵筒</span>
+          <p className="hint">把信封拖到郵筒上放開。投進去就寄出了，拿不回來。</p>
+        </div>
+
         <div className="tgroup">
           <span className="label">信封上的字（選填）</span>
           <div className="seg" id="emSeg">
@@ -873,30 +911,63 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
           </div>
           <p className="hint">跟寫信一樣，寫上去就擦不掉。</p>
         </div>
-        {!pc && (
-          <div className="tgroup">
-            <span className="label">裝信</span>
-            <div className="row2">
-              <button type="button" className="btn small" id="rotBtn" disabled={c.inserted} onClick={() => void patchCounter({ rot: !c.rot })}>
-                轉個方向
-              </button>
-              <button type="button" className="btn small primary" id="insBtn" disabled={c.inserted} onClick={() => void insertLetter()}>
-                放進信封
-              </button>
-              <button type="button" className="btn small" id="sealBtn" disabled={!c.inserted || c.sealed} onClick={() => void sealEnv()}>
-                {c.sealed ? '封好了' : '封口'}
-              </button>
-            </div>
-            <p className="hint">從信紙的邊緣往內拖就會摺。塞不進信封就再摺一次，摺痕會留著。</p>
+
+        <div className="tgroup">
+          <span className="label">用自己的圖（選填）</span>
+          <div className="row2 ct-uploads">
+            {!pc && (
+              <label className={'btn small ghost' + (lk ? ' dis' : '')}>
+                信封
+                <input
+                  ref={envFileRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  disabled={lk}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    void uploadAnd(f, 'skin', (a) => ({ skinAttachmentId: a, env: 'custom' }));
+                  }}
+                />
+              </label>
+            )}
+            <label className={'btn small ghost' + (c.stampPos ? ' dis' : '')}>
+              郵票
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                disabled={!!c.stampPos}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  void uploadAnd(f, 'stamp', (a) => ({ stampAttachmentId: a }));
+                }}
+              />
+            </label>
+            <label className={'btn small ghost' + (c.pmPos ? ' dis' : '')}>
+              郵戳
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                disabled={!!c.pmPos}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  void uploadAnd(f, 'postmark', (a) => ({ pmAttachmentId: a }));
+                }}
+              />
+            </label>
           </div>
-        )}
-        <ul className="steps" id="steps">
-          {steps.map(([t, ok]) => (
-            <li key={t} className={ok ? 'ok' : ''}>
-              {ok ? '✓' : '○'} {t}
-            </li>
-          ))}
-        </ul>
+        </div>
+
+        <div>
+          <button type="button" className="btn small ghost" id="goHome" onClick={() => void goHome()}>
+            先帶著信回家
+          </button>
+        </div>
       </aside>
     </div>
   );

@@ -54,7 +54,7 @@ export function stampArt(id: StampId | string, src?: string | null): string {
   };
   return frame(
     (A[id] || A.plum) +
-      `<text x="11" y="18" font-size="8" fill="#3B2F1C" font-family="LXGW WenKai TC, serif" font-weight="700">慢信</text><text x="53" y="66" font-size="9" text-anchor="end" fill="#3B2F1C" font-family="IBM Plex Mono, monospace">8</text>`,
+      `<text x="11" y="18" font-size="8" fill="#3B2F1C" font-family="LXGW WenKai TC, serif" font-weight="700">如今也慢</text><text x="53" y="66" font-size="9" text-anchor="end" fill="#3B2F1C" font-family="IBM Plex Mono, monospace">8</text>`,
   );
 }
 
@@ -64,7 +64,7 @@ export function pmArt(id: PostmarkId | string, src: string | null | undefined, o
     tx = esc(String(office || '').slice(0, 8));
   if (id === 'wave')
     return `<svg viewBox="0 0 200 80" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6">${[18, 30, 42, 54, 66].map((y) => `<path d="M80 ${y} q15 -8 30 0 t30 0 t30 0 t30 0"/>`).join('')}<circle cx="38" cy="40" r="32"/></g><text x="38" y="36" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="38" y="52" text-anchor="middle" font-size="10" fill="${C}" font-family="IBM Plex Mono">${roc(t)}</text></svg>`;
-  return `<svg viewBox="0 0 90 90" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6"><circle cx="45" cy="45" r="40"/><circle cx="45" cy="45" r="27"/><line x1="18" y1="38" x2="72" y2="38"/><line x1="18" y1="54" x2="72" y2="54"/></g><text x="45" y="20" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="45" y="50" text-anchor="middle" font-size="11" fill="${C}" font-family="IBM Plex Mono">${roc(t)}</text><text x="45" y="78" text-anchor="middle" font-size="9" fill="${C}" font-family="Noto Sans TC">慢信</text></svg>`;
+  return `<svg viewBox="0 0 90 90" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6"><circle cx="45" cy="45" r="40"/><circle cx="45" cy="45" r="27"/><line x1="18" y1="38" x2="72" y2="38"/><line x1="18" y1="54" x2="72" y2="54"/></g><text x="45" y="20" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="45" y="50" text-anchor="middle" font-size="11" fill="${C}" font-family="IBM Plex Mono">${roc(t)}</text><text x="45" y="78" text-anchor="middle" font-size="9" fill="${C}" font-family="Noto Sans TC">如今也慢</text></svg>`;
 }
 
 /** 退件郵戳：形狀、墨色、日期都由後端依目的地決定（ReturnPostmark），這裡只畫 */
@@ -93,7 +93,7 @@ export function returnPostmarkSVG(pm: ReturnPostmark, seed: string): string {
 
 export function stampSVG(box: 'green' | 'red'): string {
   const c = box === 'red' ? '#B3372B' : '#1E6A4A';
-  return `<svg viewBox="0 0 64 76" width="64" height="76" aria-label="郵票"><rect x="2" y="2" width="60" height="72" fill="#FBFAF4"/><rect x="2" y="2" width="60" height="72" fill="none" stroke="#FBFAF4" stroke-width="5" stroke-dasharray="0 6" stroke-linecap="round"/><rect x="8" y="8" width="48" height="60" fill="${c}"/><path d="M8 52 L22 36 L30 44 L40 30 L56 50 L56 68 L8 68Z" fill="rgba(255,255,255,.22)"/><circle cx="44" cy="20" r="5" fill="rgba(255,255,255,.5)"/><text x="14" y="24" font-size="11" fill="#FBFAF4" font-family="LXGW WenKai TC, serif" font-weight="700">慢信</text><text x="50" y="64" font-size="10" fill="#FBFAF4" text-anchor="end" font-family="IBM Plex Mono, monospace">${box === 'red' ? '限時' : 'NT$8'}</text></svg>`;
+  return `<svg viewBox="0 0 64 76" width="64" height="76" aria-label="郵票"><rect x="2" y="2" width="60" height="72" fill="#FBFAF4"/><rect x="2" y="2" width="60" height="72" fill="none" stroke="#FBFAF4" stroke-width="5" stroke-dasharray="0 6" stroke-linecap="round"/><rect x="8" y="8" width="48" height="60" fill="${c}"/><path d="M8 52 L22 36 L30 44 L40 30 L56 50 L56 68 L8 68Z" fill="rgba(255,255,255,.22)"/><circle cx="44" cy="20" r="5" fill="rgba(255,255,255,.5)"/><text x="14" y="24" font-size="11" fill="#FBFAF4" font-family="LXGW WenKai TC, serif" font-weight="700">如今也慢</text><text x="50" y="64" font-size="10" fill="#FBFAF4" text-anchor="end" font-family="IBM Plex Mono, monospace">${box === 'red' ? '限時' : 'NT$8'}</text></svg>`;
 }
 
 export function rubberSVG(): string {

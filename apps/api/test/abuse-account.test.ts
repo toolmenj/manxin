@@ -115,6 +115,21 @@ describe('封鎖、檢舉、停權', () => {
     expect(await sendLetter(t, zhe, id).catch((x: Error) => x.message)).toMatch(/SUSPENDED/);
     expect((await t.req('POST', `/admin/users/${rep.sender.id}/unsuspend`, boss)).statusCode).toBe(200);
   });
+
+  it('使用者名單：完整信箱、寄出與收到幾封、停權狀態；看不到信的內容；不是管理員 404', async () => {
+    const list = json(await t.req('GET', '/admin/users', boss)).users;
+    const z = list.find((u: { email: string }) => u.email === 'zhe@example.com');
+    const w = list.find((u: { email: string }) => u.email === 'wen@example.org');
+    expect(z.sent).toBeGreaterThanOrEqual(5);
+    expect(z.received).toBe(0);
+    expect(z.suspended).toBe(false);
+    expect(typeof z.lastLoginAt).toBe('number');
+    // 寄給 wen 三封，其中一封在封鎖期間沒送達，不算收到
+    expect(w.received).toBe(2);
+    expect(list.find((u: { email: string }) => u.email === 'boss@example.com').admin).toBe(true);
+    expect(JSON.stringify(list)).not.toMatch(/秘密|又是我|第三封/);
+    expect((await t.req('GET', '/admin/users', zhe)).statusCode).toBe(404);
+  });
 });
 
 describe('刪除帳號（寄出的信留給收件人）', () => {

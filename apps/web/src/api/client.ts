@@ -55,6 +55,17 @@ export interface AdminReport {
   sender: { id: string; email: string; reports: number; suspended: boolean };
   reporter: string;
 }
+export interface AdminUser {
+  id: string;
+  email: string;
+  createdAt: number;
+  lastLoginAt: number | null;
+  sent: number;
+  received: number;
+  suspended: boolean;
+  admin: boolean;
+}
+
 export interface AdminStats {
   users: { total: number; last24h: number; suspended: number };
   reports: { open: number };
@@ -210,6 +221,8 @@ const metaOf = (m?: AppendMeta | number): AppendMeta => {
 export const api = {
   /* 帳號 */
   me: () => get<{ user: UserDTO; admin?: boolean }>('/me'),
+  /** 還沒登入就先寫信（D-056）：開暫時帳號；已經有登入狀態就回傳原本的 */
+  guest: () => post<{ user: UserDTO }>('/auth/guest'),
   magicLink: (email: string) => post<{ ok: true }>('/auth/magic-link', { email }),
   verify: (token: string) => post<{ user: UserDTO }>('/auth/verify', { token }),
   logout: () => post<void>('/auth/logout'),
@@ -314,6 +327,7 @@ export const api = {
     unsuspend: (userId: string) => post<{ ok: true }>(`/admin/users/${enc(userId)}/unsuspend`),
     stats: () => get<AdminStats>('/admin/stats'),
     failures: () => get<AdminFailures>('/admin/failures'),
+    users: () => get<{ users: AdminUser[] }>('/admin/users'),
     retryJob: (id: number) => post<{ ok: true }>(`/admin/jobs/${id}/retry`),
     retryMail: (id: number) => post<{ ok: true }>(`/admin/mails/${id}/retry`),
   },

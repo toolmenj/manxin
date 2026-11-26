@@ -34,7 +34,7 @@ describe('送達與冪等', () => {
     expect(r.map((x) => [x.kind, x.result])).toEqual([['deliver', 'sent']]);
     const mails = await t.outbox('wen@example.org');
     expect(mails).toHaveLength(1);
-    expect(mails[0]!.subject).toBe('【慢信】有人給你寄了一封信');
+    expect(mails[0]!.subject).toBe('【如今也慢】有人給你寄了一封信');
     expect(mails[0]!.text).toContain(`/r/${tokenOf(mails[0]!)}`);
 
     // 1. 再跑一次：沒有到期的工作

@@ -193,7 +193,7 @@ export interface NewLetterInput {
   env?: Partial<EnvAddress>;
 }
 
-export async function createLetter(ctx: Ctx, user: { id: string; email: string }, input: NewLetterInput): Promise<LetterDTO> {
+export async function createLetter(ctx: Ctx, user: { id: string; email: string; guest?: boolean }, input: NewLetterInput): Promise<LetterDTO> {
   const now = ctx.clock.date();
   return ctx.db.transaction(async (tx) => {
     if (input.font) await assertFontUsable(tx, user.id, input.font);
@@ -208,7 +208,8 @@ export async function createLetter(ctx: Ctx, user: { id: string; email: string }
     const env: EnvAddress = {
       ...EMPTY_ENV,
       fromName: pe.fromName ?? '',
-      fromEmail: pe.fromEmail || user.email,
+      // 暫時帳號（D-056）還沒有信箱，登入時才補
+      fromEmail: pe.fromEmail || (user.guest ? '' : user.email),
       fromAddr: pe.fromAddr ?? '',
       ...input.env,
     };

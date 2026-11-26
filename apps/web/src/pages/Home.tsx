@@ -9,8 +9,7 @@ import { SheetThumb } from '../components/common.tsx';
 import { envFrontHTML, paintZones, type ViewPkg } from '../lib/art.ts';
 import { letterHas, loadCurrentLetter, ownSheet } from '../lib/letters.ts';
 import { viewSheet } from '../lib/paper.ts';
-import { DESK_SW, DESKS, ERA_INFO, type DeskKind } from '../lib/prefs.ts';
-import type { Era } from '../lib/time.ts';
+import { DESK_SW, DESKS, type DeskKind } from '../lib/prefs.ts';
 import { useApp } from '../state/app.tsx';
 
 const BLANK: SheetDTO = { id: 'blank', kind: 'letter', style: 'lined', mode: 'type', font: 'typewriter', fontUrl: null, bgAttachmentId: null, bgTemplate: null, seq: 0, chars: [], strokes: [], scan: null, createdAt: 0 };
@@ -60,7 +59,7 @@ export function HomePage() {
       pack: null,
       rot: false,
     };
-    he.innerHTML = envFrontHTML(pk, { office: '慢信郵局', t: app.now() });
+    he.innerHTML = envFrontHTML(pk, { office: '如今也慢郵局', t: app.now() });
     he.classList.toggle('v', pk.env === 'chinese');
     paintZones(he, pk);
   }, [prefs.era, app]);
@@ -151,16 +150,6 @@ export function HomePage() {
       </section>
       <section className="home-pick">
         <h2 className="h2">換個樣子</h2>
-        <div className="pick-row">
-          <span className="label">年代</span>
-          {(Object.entries(ERA_INFO) as [Era, (typeof ERA_INFO)['80s']][]).map(([k, [n, d, a, b, c]]) => (
-            <button key={k} type="button" className="pick" data-era={k} aria-pressed={prefs.era === k} onClick={() => void app.switchEra(k)}>
-              <span className="sw" style={{ background: `linear-gradient(135deg,${c} 0 45%,${a} 45% 72%,${b} 72%)` }}></span>
-              <b>{n}</b>
-              <small>{d}</small>
-            </button>
-          ))}
-        </div>
         <div className="pick-row">
           <span className="label">書桌</span>
           {(Object.entries(DESKS) as [DeskKind, (typeof DESKS)['wood']][]).map(([k, v]) => (
