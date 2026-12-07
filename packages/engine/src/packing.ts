@@ -34,7 +34,8 @@ export const ENVS: Readonly<Record<EnvelopeKind, EnvelopeSpec>> = {
   card: { label: '明信片', sub: '不用信封', w: 9, h: 9, cl: 'none', ar: 1.5 },
 };
 
-export const STAMPS = { plum: '梅花', junk: '帆船', bird: '藍鵲', tear: '淚滴' } as const;
+/** s2～s10：組員手繪的郵票（2026-12-06 交接），名字是票面上的數字 */
+export const STAMPS = { plum: '梅花', junk: '帆船', bird: '藍鵲', tear: '淚滴', s5: '五分', s6: '六分', s2: '二分', s10: '十分', s7: '七分' } as const;
 export type StampId = keyof typeof STAMPS;
 export const POSTMARKS = { date: '圓形日戳', wave: '波浪機戳' } as const;
 export type PostmarkId = keyof typeof POSTMARKS;

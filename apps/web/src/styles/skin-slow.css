@@ -179,3 +179,65 @@
 .steps.steps3 li.ok{color:#39427E}
 .steps.steps3 li.ok .sn{background:#555EAA;border-color:#555EAA;color:#fff}
 .ct-uploads{gap:6px 16px}
+
+/* ============ 櫃台：組員畫的桌面、信封、郵票、印章、火漆、郵筒（2026-12-06 交接） ============ */
+/* 圖在 2717 × 1698 的畫面上各有位置（newdesk/assets.json），下面的百分比都是從那些座標換算的 */
+:root[data-skin="slow"] .ct-table{container-type:inline-size}
+:root[data-skin="slow"] .envf.ev-kraft{background:url('/newart/信封-牛.png') center/100% 100% no-repeat;box-shadow:none}
+/* 牛皮紙信封的背面組員沒畫：用同一個紙色加鉛筆邊 */
+:root[data-skin="slow"] .envb.ev-kraft{background:#80725D;box-shadow:inset 0 0 0 3px #3F3A33}
+:root[data-skin="slow"] :is(.envf,.envb).ev-wax{background:url('/newart/信封-透.png') center/100% 100% no-repeat,rgba(255,255,255,.78);box-shadow:none}
+:root[data-skin="slow"] .ev-kraft .ev-zip{display:none}
+:root[data-skin="slow"] .ev-stamp:has(.stp-art){width:11.8cqw}
+:root[data-skin="slow"] .stp-art{display:block;width:100%;height:auto;filter:none}
+:root[data-skin="slow"] .ev-pm:has(.pmi-art){width:12cqw}
+:root[data-skin="slow"] .eb-wax{width:12.8cqw;margin:-6.4cqw 0 0 -6.4cqw;border-radius:0;background:url('/newart/火漆1.png') center/contain no-repeat;box-shadow:none;font-size:0;color:transparent}
+:root[data-skin="slow"] .eb-wax.pre{background-image:url('/newart/火漆0.png')}
+:root[data-skin="slow"] .ev-wax .eb-flap{background:none}
+:root[data-skin="slow"] .tray-stamp{width:46px}
+:root[data-skin="slow"] .tray-pm{width:34px}
+:root[data-skin="slow"] :is(.tray-pm,.dragghost) .rubber-art{display:block;width:100%;height:auto}
+:root[data-skin="slow"] .pbx.pb-art{width:100%;height:auto;margin:0;background:none;border-radius:0;box-shadow:none}
+:root[data-skin="slow"] .pb-art img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+:root[data-skin="slow"] .pb-art[data-box="red"] img{filter:hue-rotate(-100deg) saturate(1.7)}
+:root[data-skin="slow"] .pb-art .slit{left:17%;right:0;top:30%;height:14%;border-radius:0;background:none;box-shadow:none}
+@container (min-width:760px){
+  :root[data-skin="slow"] .ct-stage{position:relative;display:block;aspect-ratio:2717/1698;overflow:hidden;background:url('/newart/桌面-收纳.png') 0 0/100% 100% no-repeat}
+  :root[data-skin="slow"] .ct-stage :is(.ct-main,.ct-low){display:contents}
+  :root[data-skin="slow"] .ct-stage :is(.hint,.label){color:#F6F3E8;text-shadow:0 1px 2px rgba(40,34,10,.55)}
+  /* 信封：519,1077 起、寬 1075 */
+  :root[data-skin="slow"] .ct-stage .ct-envwrap{position:absolute;left:19.1%;top:63.4%;width:39.6%}
+  :root[data-skin="slow"] .ct-stage .ct-envwrap:has(.ev-card){width:31%;top:60.5%;left:23%}
+  :root[data-skin="slow"] .ct-stage .ct-envname{position:absolute;left:0;right:0;top:100%;margin-top:1px;font-size:11px;line-height:1.3;white-space:nowrap}
+  /* 郵筒：1728,0 起、寬 989，靠在畫面右邊 */
+  :root[data-skin="slow"] .ct-stage .ct-box{position:absolute;left:63.6%;top:0;width:36.4%;gap:2px}
+  :root[data-skin="slow"] .ct-stage .pbx-host{display:block;width:100%;padding:0}
+  :root[data-skin="slow"] .ct-stage .ct-box>.hint{font-size:12px}
+  /* 摺信：桌面左下角空著的地方 */
+  :root[data-skin="slow"] .ct-stage .ct-foldwrap{position:absolute;left:1.2%;top:59.5%;width:16.6%;height:39%;gap:2px}
+  :root[data-skin="slow"] .ct-stage .ct-fold{flex:1;height:auto;min-height:0;border-color:rgba(255,255,255,.45)}
+  :root[data-skin="slow"] .ct-stage #foldInfo{display:none}
+  /* 郵票、印章、附件：桌面右下角 */
+  :root[data-skin="slow"] .ct-stage .ct-tray{position:absolute;left:61.5%;top:78%;width:37.5%;height:21%;gap:3px;overflow:hidden}
+  :root[data-skin="slow"] .ct-stage .ct-tray>.label{display:none}
+  :root[data-skin="slow"] .ct-stage .tray-row{min-height:0;gap:12px;align-items:center}
+  :root[data-skin="slow"] .ct-stage #trayInfo{font-size:11px;line-height:1.35}
+  :root[data-skin="slow"] .ct-stage .catt{width:38px;height:38px;padding:2px}
+}
+
+/* ============ 讀信：組員畫的折痕底圖，疊在攤開的信紙上（正片疊底） ============ */
+:root[data-skin="slow"] .crease-art{position:absolute;inset:0;z-index:4;pointer-events:none;mix-blend-mode:multiply;background:url('/newart/收信折痕正片叠底.png') center/100% 100% no-repeat}
+:root[data-skin="slow"] .crease-art.wide{background-image:url('/newart/读信折痕正片叠底.png')}
+/* 自己上傳的郵票：裁成組員郵票的大小（127 × 159），上面疊通用遮罩（168 × 206，比郵票大一圈） */
+:root[data-skin="slow"] .stp-custom{display:block;position:relative;width:100%;aspect-ratio:127/159;filter:none}
+:root[data-skin="slow"] .stp-custom img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+:root[data-skin="slow"] .stp-custom i{position:absolute;inset:-14.8% -16.1%;background:center/100% 100% no-repeat;mix-blend-mode:multiply;pointer-events:none}
+:root[data-skin="slow"] .ev-stamp:has(.stp-custom){width:11.8cqw}
+/* 桌面背景上可以直接點的信紙、信封、郵票（位置在 Counter.tsx 的 STAGE_PICKS）；窄畫面沒有桌面背景，不顯示 */
+.ct-hit{display:none}
+@container (min-width:760px){
+  :root[data-skin="slow"] .ct-stage .ct-hit{display:block;position:absolute;z-index:1;padding:0;border:0;background:none;border-radius:6px;cursor:pointer;transition:background .5s,box-shadow .5s}
+  :root[data-skin="slow"] .ct-stage .ct-hit:not(:disabled):is(:hover,:focus-visible){background:rgba(96,114,191,.16);box-shadow:0 0 0 2px rgba(96,114,191,.55)}
+  :root[data-skin="slow"] .ct-stage .ct-hit[aria-pressed="true"]{box-shadow:0 0 0 2px rgba(96,114,191,.8)}
+  :root[data-skin="slow"] .ct-stage .ct-hit:disabled{cursor:default}
+}

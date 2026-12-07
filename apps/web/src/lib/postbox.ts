@@ -38,6 +38,11 @@ export function postboxHTML(box: MailboxColor, era: Era | string): string {
   return `<div class="pbx pb-${k}" data-box="${box === 'red' ? 'red' : 'green'}" style="--pb:${c}">${k === 'minguo' ? '<div class="pb-cap"></div>' : ''}<div class="slit"><i class="pb-lip"></i></div><div class="t">${boxLabel(box)}</div>${sub}<div class="pb-door"><i></i></div><div class="pb-foot"></div></div>`;
 }
 
+/** 組員手繪的郵筒（櫃台用）：整張圖就是郵筒，投信口（.slit）蓋在圖上那道縫的位置；紅色郵筒用同一張圖轉色 */
+export function artPostboxHTML(box: MailboxColor, src: string): string {
+  return `<div class="pbx pb-art" data-box="${box === 'red' ? 'red' : 'green'}"><img src="${src}" alt="" draggable="false"><div class="slit"></div></div>`;
+}
+
 export interface Shake {
   kf: Keyframe[];
   d: number;

@@ -11,14 +11,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useNavigate } from 'react-router';
 import { api, attachmentUrl, isApiError } from '../api/client.ts';
 import { Confirm } from '../components/DeskModals.tsx';
-import { ENVS, envBackHTML, envFrontHTML, paintZones, PMS, rubberSVG, STAMPS, stampArt, zDraw, type ViewPkg } from '../lib/art.ts';
+import { ART_ENVS, ART_STAMPS, ENVS, envBackHTML, envFrontHTML, paintZones, PMS, rubberSVG, slowSkin, STAMPS, stampArt, zDraw, type ViewPkg } from '../lib/art.ts';
 import { dragPiece } from '../lib/drag.ts';
 import { readImg, toJpeg } from '../lib/image.ts';
 import { ownSheet } from '../lib/letters.ts';
 import { abortScenes, anim, INOUT, wait } from '../lib/motion.ts';
 import { ENVELOPE_MESSAGES, guardNoRegret } from '../lib/noRegret.ts';
 import { loadFont, mountSheet } from '../lib/paper.ts';
-import { postboxHTML, slideIntoSlot } from '../lib/postbox.ts';
+import { artPostboxHTML, postboxHTML, slideIntoSlot } from '../lib/postbox.ts';
+import { A } from '../newdesk/art.ts';
 import { postScene } from '../lib/scenes.ts';
 import { $, $$, el, jit, okMail } from '../lib/util.ts';
 import { useApp } from '../state/app.tsx';
@@ -35,6 +36,21 @@ interface FoldGeo {
   cx: number;
   cy: number;
 }
+
+/**
+ * 手繪桌面背景（桌面-收纳，2717 × 1698）上可以點的東西：種類、代號、說明、x、y、寬、高（原始座標，從圖上量的）。
+ * 收納架上層左邊是信紙、右邊是郵票紙（五張郵票），下層是牛皮紙信封和半透明信封。
+ */
+const STAGE_PICKS: ['env' | 'stamp' | 'paper', string, string, number, number, number, number][] = [
+  ['paper', '', '信紙：摺好、裝進信封、封口', 0, 202, 762, 302],
+  ['env', 'kraft', '牛皮紙信封', 278, 642, 570, 198],
+  ['env', 'wax', '半透明信封（火漆封口）', 950, 642, 560, 198],
+  ['stamp', 's5', '郵票：五分', 958, 314, 90, 126],
+  ['stamp', 's6', '郵票：六分', 1077, 342, 86, 112],
+  ['stamp', 's2', '郵票：二分', 1195, 327, 86, 112],
+  ['stamp', 's10', '郵票：十分', 1319, 321, 88, 112],
+  ['stamp', 's7', '郵票：七分', 1452, 328, 94, 118],
+];
 
 const MISSING_LABEL: Record<string, string> = { ADDRESS: '確認地址', INSERT: '把信放進信封', SEAL: '封口', STAMP: '貼郵票' };
 
@@ -214,13 +230,14 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
   const nextEnv = () => {
     const cc = cRef.current;
     if (!cc || cc.env === 'card' || cc.envLocked) return;
-    const list: EnvelopeKind[] = ['post', 'kraft', 'chinese', 'wax', ...(cc.skinAttachmentId ? (['custom'] as EnvelopeKind[]) : [])];
+    // 手繪版只有組員畫的兩種信封（牛皮紙、半透明）；自己上傳的照舊
+    const list: EnvelopeKind[] = [...(slowSkin() ? ART_ENVS : (['post', 'kraft', 'chinese', 'wax'] as EnvelopeKind[])), ...(cc.skinAttachmentId ? (['custom'] as EnvelopeKind[]) : [])];
     void patchCounter({ env: list[(list.indexOf(cc.env) + 1) % list.length]! });
   };
   const nextStamp = () => {
     const cc = cRef.current;
     if (!cc || cc.stampPos) return;
-    const list = Object.keys(STAMPS) as StampId[];
+    const list = slowSkin() ? ART_STAMPS : (Object.keys(STAMPS) as StampId[]);
     // 正在用自己上傳的郵票：點一下回到第一張內建的
     void patchCounter({ stamp: cc.stampAttachmentId ? list[0]! : list[(list.indexOf(cc.stamp) + 1) % list.length]! });
   };
@@ -361,7 +378,9 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
 
   const dragPm = (e: React.PointerEvent<HTMLDivElement>) => {
     const down = { clientX: e.clientX, clientY: e.clientY };
-    dragPiece(e.currentTarget, e, rubberSVG(), async (cx, _cy, g, px, ppy) => {
+    // 手繪版：拿起來的印章換成組員畫的「使用中」那張
+    const held = slowSkin() ? `<img class="rubber-art" src="${A('印章-使用')}" alt="" draggable="false">` : rubberSVG();
+    dragPiece(e.currentTarget, e, held, async (cx, _cy, g, px, ppy) => {
       if (isTap(down, px, ppy)) {
         nextPm();
         return false;
@@ -587,7 +606,33 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
       } else toast((e as Error).message);
       return;
     }
-    if (pkEl && ev) {
+    if (slowSkin() && pkEl && ev) {
+      // 手繪版：信紙變成組員畫的「摺好的信」，移到信封上方再滑進去（位置照原圖：信封寬的 93.6%、左邊留 3.9%）
+      const a = pkEl.getBoundingClientRect(),
+        b = ev.getBoundingClientRect(),
+        tw = b.width * 0.936,
+        th = (tw * 442) / 1006,
+        tl = b.left + b.width * 0.039,
+        tt = b.top + b.height * 0.087;
+      const g = el('img', 'fold-art');
+      (g as HTMLImageElement).src = A('已折叠信纸');
+      g.style.cssText = `position:fixed;left:${tl}px;top:${tt}px;width:${tw}px;height:${th}px;z-index:94;pointer-events:none`;
+      document.body.append(g);
+      pkEl.style.opacity = '0';
+      const from = `translate(${a.left + a.width / 2 - (tl + tw / 2)}px,${a.top + a.height / 2 - (tt + th / 2)}px) scale(${Math.max(0.2, a.width / tw).toFixed(3)})`;
+      await anim(
+        g,
+        [
+          { transform: from, opacity: 0 },
+          { transform: from, opacity: 1, offset: 0.15 },
+          { transform: 'translate(0,-22px)', opacity: 1, offset: 0.68 },
+          { transform: 'none', opacity: 1, offset: 0.86 },
+          { transform: 'none', opacity: 0 },
+        ],
+        { d: 1900, e: INOUT },
+      );
+      g.remove();
+    } else if (pkEl && ev) {
       const a = pkEl.getBoundingClientRect(),
         b = ev.getBoundingClientRect(),
         dx = b.left + b.width / 2 - (a.left + a.width / 2),
@@ -645,7 +690,31 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
     await anim(host, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 440, e: 'cubic-bezier(.1,.5,.3,1)' });
     if (flap) await anim(flap, [{ transform: 'scaleY(-1)', opacity: 0.4 }, { transform: 'scaleY(1.03)', opacity: 1, offset: 0.8 }, { transform: 'none', opacity: 1 }], { d: 900, e: INOUT });
     if (strip) await anim(strip, [{ opacity: 0.3, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { d: 600 });
-    if (wx) await anim(wx, [{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(.9)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { d: 750, e: 'cubic-bezier(.3,1.4,.5,1)' });
+    // 火漆先滴上去（還沒壓的樣子），印章壓一下才出現紋路
+    if (wx) {
+      wx.classList.add('pre');
+      await anim(wx, [{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(.9)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { d: 750, e: 'cubic-bezier(.3,1.4,.5,1)' });
+      await wait(350);
+      // 手繪版：組員畫的印章從上面壓下來、停一下、再拿開
+      let tool: HTMLElement | null = null;
+      if (slowSkin()) {
+        const r = wx.getBoundingClientRect(),
+          w = r.width * 1.12,
+          h = (w * 298) / 138;
+        tool = el('img', 'seal-tool');
+        (tool as HTMLImageElement).src = A('印章-使用');
+        tool.style.cssText = `position:fixed;left:${r.left + r.width / 2 - w / 2}px;top:${r.top + r.height * 0.8 - h}px;width:${w}px;height:${h}px;z-index:94;pointer-events:none`;
+        document.body.append(tool);
+        await anim(tool, [{ transform: 'translateY(-70px)', opacity: 0 }, { transform: 'translateY(-40px)', opacity: 1, offset: 0.35 }, { transform: 'none', opacity: 1 }], { d: 900, e: INOUT });
+        await wait(450);
+      }
+      wx.classList.remove('pre');
+      if (tool) {
+        await anim(tool, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-60px)', opacity: 0 }], { d: 700, e: INOUT });
+        tool.remove();
+      }
+      await anim(wx, [{ transform: 'scale(.9)' }, { transform: 'none' }], { d: 320 });
+    }
     await wait(500);
     await anim(host, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
     setC(n);
@@ -770,6 +839,27 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
           <h2 className="h2">{trip.placeName}・櫃台</h2>
           <span className="hint">東西都攤在桌上。信封、郵票、郵戳章點一下可以換；貼上去、蓋下去就不能重來。</span>
         </div>
+        <div className="ct-stage">
+        {slowSkin() &&
+          STAGE_PICKS.map(([kind, v, label, x, y, w, h]) => {
+            // 桌面背景上畫的東西可以直接點：信封、郵票是挑那一種，信紙是把信裝進信封
+            const on = kind === 'env' ? c.env === v : kind === 'stamp' ? !c.stampAttachmentId && c.stamp === v : false;
+            const off = kind === 'env' ? lk || pc : kind === 'stamp' ? !!c.stampPos : pc || packing || (c.inserted && c.sealed);
+            return (
+              <button
+                key={kind + v}
+                type="button"
+                className="ct-hit"
+                data-pick={kind + (v ? ':' + v : '')}
+                aria-label={label}
+                title={label}
+                aria-pressed={kind === 'paper' ? undefined : on}
+                disabled={off}
+                style={{ left: (x / 27.17).toFixed(2) + '%', top: (y / 16.98).toFixed(2) + '%', width: (w / 27.17).toFixed(2) + '%', height: (h / 16.98).toFixed(2) + '%' }}
+                onClick={() => (kind === 'env' ? void patchCounter({ env: v as EnvelopeKind }) : kind === 'stamp' ? void patchCounter({ stamp: v as StampId, stampAttachmentId: null }) : void packUp())}
+              />
+            );
+          })}
         <div className="ct-main">
           <div className={'ct-envwrap' + (c.env === 'chinese' ? ' v' : '')}>
             <div
@@ -789,7 +879,7 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
             <textarea ref={eimeRef} id="eime" className="ime" aria-label="在信封上打字" autoComplete="off" spellCheck={false} />
           </div>
           <div className="ct-box" id="ctBox" ref={boxRef}>
-            <div className="pbx-host" dangerouslySetInnerHTML={{ __html: postboxHTML(trip.box, prefs.era) }} />
+            <div className="pbx-host" dangerouslySetInnerHTML={{ __html: slowSkin() ? artPostboxHTML(trip.box, A('邮筒')) : postboxHTML(trip.box, prefs.era) }} />
             <span className="hint">都準備好了，把信封拖進投遞口。</span>
           </div>
         </div>
@@ -829,6 +919,7 @@ export function Counter({ letter, trip, onLetter, reload }: { letter: LetterDTO;
               </>
             )}
           </div>
+        </div>
         </div>
       </div>
       <aside className="panel ct-side">

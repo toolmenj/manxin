@@ -7,16 +7,25 @@ import { fontCSS, PENS } from './paper.ts';
 import { roc } from './time.ts';
 import { $, $$, esc, rng, uid } from './util.ts';
 import type { Era } from './time.ts';
+import { A } from '../newdesk/art.ts';
+
+/** 現在的畫面是不是組員手繪的那一套（main.tsx 設定）；單元測試裡沒有設，走原本的畫法 */
+export const slowSkin = (): boolean => typeof document !== 'undefined' && document.documentElement.dataset.skin === 'slow';
 
 export const ENVS: Record<EnvelopeKind, { label: string; sub: string; w: number; h: number; cl: 'strip' | 'glue' | 'wax' | 'none'; ar: number }> = {
   post: { label: '郵政信封', sub: '易撕帶封口', w: 1.05, h: 0.52, cl: 'strip', ar: 2.02 },
-  kraft: { label: '牛皮紙信封', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 2.02 },
+  kraft: { label: '牛皮紙信封', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 1.99 },
   chinese: { label: '中式直式信封', sub: '膠貼・紅框', w: 0.45, h: 0.86, cl: 'glue', ar: 0.52 },
-  wax: { label: '米白方信封', sub: '火漆蠟封', w: 0.75, h: 0.55, cl: 'wax', ar: 1.36 },
+  // 畫面上的長寬比照組員畫的半透明信封（1073 × 554）；裝不裝得下仍照 w、h 算
+  wax: { label: '半透明信封', sub: '火漆蠟封', w: 0.75, h: 0.55, cl: 'wax', ar: 1.94 },
   custom: { label: '自己上傳', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 2.02 },
   card: { label: '明信片', sub: '不用信封', w: 9, h: 9, cl: 'none', ar: 1.5 },
 };
-export const STAMPS: Record<StampId, string> = { plum: '梅花', junk: '帆船', bird: '藍鵲', tear: '淚滴' };
+export const STAMPS: Record<StampId, string> = { plum: '梅花', junk: '帆船', bird: '藍鵲', tear: '淚滴', s5: '五分', s6: '六分', s2: '二分', s10: '十分', s7: '七分' };
+/** 組員手繪的郵票與信封：櫃台上可以挑的就是這些；舊的畫法只留給以前寄出的信 */
+export const ART_STAMPS: StampId[] = ['s5', 's6', 's2', 's10', 's7'];
+export const ART_ENVS: EnvelopeKind[] = ['kraft', 'wax'];
+const artStampFile = (id: string): string | null => (/^s\d+$/.test(id) ? '邮票' + id.slice(1) : null);
 export const PMS: Record<PostmarkId, string> = { date: '圓形日戳', wave: '波浪機戳' };
 
 /** 畫面用的信封（櫃台狀態或寄出時的快照），圖片已換成網址 */
@@ -40,8 +49,12 @@ export interface ViewPkg {
 export function stampArt(id: StampId | string, src?: string | null): string {
   const frame = (inner: string) =>
     `<svg viewBox="0 0 64 76" class="stp" aria-hidden="true"><rect x="2" y="2" width="60" height="72" fill="#FBFAF4"/><rect x="2" y="2" width="60" height="72" fill="none" stroke="#FBFAF4" stroke-width="5" stroke-dasharray="0 6" stroke-linecap="round"/>${inner}</svg>`;
+  // 手繪版：自己上傳的郵票裁成組員郵票的大小，上面疊組員畫的通用遮罩（紙的質感與柔邊）
+  if (src && slowSkin()) return `<span class="stp stp-custom"><img src="${esc(src)}" alt="" draggable="false"><i style="background-image:url('${A('邮票遮罩')}')"></i></span>`;
   if (src) return frame(`<image href="${esc(src)}" x="8" y="8" width="48" height="60" preserveAspectRatio="xMidYMid slice"/>`);
-  const A: Record<string, string> = {
+  const art = artStampFile(id);
+  if (art) return `<img class="stp stp-art" src="${A(art)}" alt="" draggable="false">`;
+  const A0: Record<string, string> = {
     plum: `<rect x="8" y="8" width="48" height="60" fill="#F3E3C8"/><path d="M14 66 Q22 52 30 44 Q36 38 44 30" stroke="#5A3A1E" stroke-width="2.4" fill="none"/>${[0, 1, 2, 3, 4]
       .map((i) => {
         const a = i * 1.2566 - 1.57;
@@ -53,7 +66,7 @@ export function stampArt(id: StampId | string, src?: string | null): string {
     tear: `<rect x="8" y="8" width="48" height="60" fill="#E8D7B4" stroke="#1A120C" stroke-width="2"/><path d="M32 20 Q44 40 42 50 Q40 60 32 60 Q24 60 22 50 Q20 40 32 20Z" fill="#9BC3D9" stroke="#1A120C" stroke-width="2.4" stroke-linejoin="round"/><path d="M28 46 Q28 54 33 55" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>`,
   };
   return frame(
-    (A[id] || A.plum) +
+    (A0[id] || A0.plum) +
       `<text x="11" y="18" font-size="8" fill="#3B2F1C" font-family="LXGW WenKai TC, serif" font-weight="700">如今也慢</text><text x="53" y="66" font-size="9" text-anchor="end" fill="#3B2F1C" font-family="IBM Plex Mono, monospace">8</text>`,
   );
 }
@@ -62,6 +75,9 @@ export function pmArt(id: PostmarkId | string, src: string | null | undefined, o
   if (src) return `<img class="pmi" src="${esc(src)}" alt="">`;
   const C = 'rgba(30,30,48,.72)',
     tx = esc(String(office || '').slice(0, 8));
+  // 組員畫的圓戳：直徑上蓋一行當天的日期（照專案規則用民國紀年）
+  if (id === 'date' && slowSkin())
+    return `<svg viewBox="0 0 129 128" class="pmi pmi-art" aria-hidden="true"><image href="${A('邮戳')}" width="129" height="128"/><text x="64.5" y="69" text-anchor="middle" font-size="15" fill="${C}" font-family="IBM Plex Mono, monospace" font-weight="600">${roc(t)}</text></svg>`;
   if (id === 'wave')
     return `<svg viewBox="0 0 200 80" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6">${[18, 30, 42, 54, 66].map((y) => `<path d="M80 ${y} q15 -8 30 0 t30 0 t30 0 t30 0"/>`).join('')}<circle cx="38" cy="40" r="32"/></g><text x="38" y="36" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="38" y="52" text-anchor="middle" font-size="10" fill="${C}" font-family="IBM Plex Mono">${roc(t)}</text></svg>`;
   return `<svg viewBox="0 0 90 90" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6"><circle cx="45" cy="45" r="40"/><circle cx="45" cy="45" r="27"/><line x1="18" y1="38" x2="72" y2="38"/><line x1="18" y1="54" x2="72" y2="54"/></g><text x="45" y="20" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="45" y="50" text-anchor="middle" font-size="11" fill="${C}" font-family="IBM Plex Mono">${roc(t)}</text><text x="45" y="78" text-anchor="middle" font-size="9" fill="${C}" font-family="Noto Sans TC">如今也慢</text></svg>`;
@@ -97,6 +113,7 @@ export function stampSVG(box: 'green' | 'red'): string {
 }
 
 export function rubberSVG(): string {
+  if (slowSkin()) return `<img class="rubber-art" src="${A('印章-收纳')}" alt="" draggable="false">`;
   return `<svg viewBox="0 0 60 80" aria-hidden="true"><rect x="22" y="2" width="16" height="34" rx="8" fill="#8A5A2E"/><ellipse cx="30" cy="6" rx="10" ry="6" fill="#A8723D"/><rect x="8" y="36" width="44" height="14" rx="3" fill="#6B4423"/><rect x="6" y="50" width="48" height="10" rx="2" fill="#2A2A35"/></svg>`;
 }
 

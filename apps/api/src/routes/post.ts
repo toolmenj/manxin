@@ -64,7 +64,7 @@ export async function postRoutes(app: FastifyInstance) {
           body: obj({
             env: enm('post', 'kraft', 'chinese', 'wax', 'custom', 'card'),
             skinAttachmentId: str({ pattern: '^[0-9a-fA-F-]{36}$' }),
-            stamp: enm('plum', 'junk', 'bird', 'tear'),
+            stamp: enm('plum', 'junk', 'bird', 'tear', 's5', 's6', 's2', 's10', 's7'),
             stampAttachmentId: uuidOrNull,
             pm: enm('date', 'wave'),
             pmAttachmentId: uuidOrNull,

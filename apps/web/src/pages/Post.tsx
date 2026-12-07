@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useNavigate } from 'react-router';
 import { api, isApiError, type PlacesDTO } from '../api/client.ts';
 import { Empty, Html, SheetThumb } from '../components/common.tsx';
+import { slowSkin } from '../lib/art.ts';
 import { letterHas, loadCurrentLetter, ownSheet } from '../lib/letters.ts';
 import { dur, fmt } from '../lib/time.ts';
 import { useApp } from '../state/app.tsx';
@@ -107,9 +108,15 @@ function Trip({ L, places, onLetter }: { L: LetterDTO; places: PlacesDTO; onLett
       const pristine = !c.envLocked && !c.folds.length && !c.stampPos && !c.pmPos && !c.addrOk && c.env === 'post' && c.stamp === 'plum' && !c.stampAttachmentId;
       if (pristine) {
         const want: Parameters<typeof api.patchCounter>[1] = {};
-        if (prefs.era === 'minguo') want.env = 'chinese';
-        if (prefs.era === 'doodle') want.stamp = 'tear';
-        else if (prefs.era === 'minguo') want.stamp = 'junk';
+        if (slowSkin()) {
+          // 手繪版：組員畫的牛皮紙信封和郵票
+          want.env = 'kraft';
+          want.stamp = 's5';
+        } else {
+          if (prefs.era === 'minguo') want.env = 'chinese';
+          if (prefs.era === 'doodle') want.stamp = 'tear';
+          else if (prefs.era === 'minguo') want.stamp = 'junk';
+        }
         if (Object.keys(want).length) await api.patchCounter(L.id, want).catch(() => undefined);
       }
       onLetter({ ...L, trip: r.trip });

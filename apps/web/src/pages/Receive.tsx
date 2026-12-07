@@ -9,7 +9,7 @@ import { useNavigate, useParams } from 'react-router';
 import { api, isApiError, type ReportReason, recvAttachmentUrl } from '../api/client.ts';
 import { Empty, SheetThumb } from '../components/common.tsx';
 import { FlipCard } from '../components/DeskModals.tsx';
-import { ENVS, envBackHTML, envFrontHTML, paintZones, type ViewPkg } from '../lib/art.ts';
+import { ENVS, envBackHTML, envFrontHTML, paintZones, slowSkin, type ViewPkg } from '../lib/art.ts';
 import { anim, INOUT, RM } from '../lib/motion.ts';
 import { loadFont, mountSheet, viewSheet, type ViewSheet } from '../lib/paper.ts';
 import { arriveLetter, openMouth } from '../lib/scenes.ts';
@@ -45,6 +45,8 @@ export const recvSheet = (dto: ReceiveDTO, token: string): ViewSheet | null => (
 /** 攤開的信：信紙加上摺痕 */
 export function mountLetter(host: HTMLElement, sheet: ViewSheet, folds: ReceiveDTO['pkg']['folds'], W: number, env?: { toName?: string; toEmail?: string; toAddr?: string }): void {
   mountSheet(host, sheet, W, env);
+  // 手繪版：摺過的信攤開後，疊上組員畫的折痕底圖（直的信紙、橫的信紙各一張）
+  if (slowSkin() && folds?.length) host.insertAdjacentHTML('beforeend', `<i class="crease-art${host.offsetWidth > host.offsetHeight ? ' wide' : ''}"></i>`);
   (folds || []).forEach((f) => {
     const at = Math.max(0, f.at) * W;
     host.insertAdjacentHTML('beforeend', f.a === 'h' ? `<i class="crease-h" style="top:${at}px"></i>` : `<i class="crease-v" style="left:${at}px"></i>`);

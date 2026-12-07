@@ -101,16 +101,15 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
 
   // 信封、郵票、郵戳章：點一下換下一種
   await page.evaluate(() => scrollTo(0, 0));
-  await expect(page.locator('#envName')).toContainText('郵政信封');
-  await page.locator('#ctEnv').click();
+  // 手繪版只有組員畫的兩種信封、五張郵票；一進櫃台是牛皮紙信封和五分郵票
   await expect(page.locator('#envName')).toContainText('牛皮紙信封');
-  for (const name of ['中式直式信封', '米白方信封', '郵政信封']) {
+  for (const name of ['半透明信封', '牛皮紙信封']) {
     await page.locator('#ctEnv').click();
     await expect(page.locator('#envName')).toContainText(name);
   }
-  await expect(page.locator('#trayInfo')).toContainText('郵票：梅花');
+  await expect(page.locator('#trayInfo')).toContainText('郵票：五分');
   await page.locator('#trayStamp').click();
-  await expect(page.locator('#trayInfo')).toContainText('郵票：帆船');
+  await expect(page.locator('#trayInfo')).toContainText('郵票：六分');
   await expect(page.locator('#trayInfo')).toContainText('郵戳：圓形日戳');
   await page.locator('#trayPm').click();
   await expect(page.locator('#trayInfo')).toContainText('郵戳：波浪機戳');
@@ -126,7 +125,7 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   // 對照後端：摺了兩次（三摺）、放進去了、封好了；信封、郵票、郵戳是剛才點選的
   const drafting = (await (await page.request.get('/api/letters?status=drafting')).json()).letters as { id: string }[];
   const ct = await (await page.request.get('/api/letters/' + drafting[0]!.id + '/counter')).json();
-  expect([ct.folds.length, ct.inserted, ct.sealed, ct.env, ct.stamp, ct.pm]).toEqual([2, true, true, 'post', 'junk', 'wave']);
+  expect([ct.folds.length, ct.inserted, ct.sealed, ct.env, ct.stamp, ct.pm]).toEqual([2, true, true, 'kraft', 's6', 'wave']);
 
   // 貼郵票：拖到信封右上角（等封口翻面的動畫停下來，信封和郵票都在畫面裡）
   await page.evaluate(() => scrollTo(0, 0));

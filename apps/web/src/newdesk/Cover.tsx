@@ -11,10 +11,10 @@ import { SheetThumb } from '../components/common.tsx';
 import { ownSheet } from '../lib/letters.ts';
 import { fmt } from '../lib/time.ts';
 import { useApp } from '../state/app.tsx';
-import { A, boxStyle, SCENE_H, SCENE_W, useViewport } from './art.ts';
+import { A, boxStyle, M, SCENE_H, SCENE_W, useViewport } from './art.ts';
 import { getVolumes, setVolumes, type Volumes } from './audio.ts';
 import { LANGS, setLang, useLang } from './i18n.ts';
-import { Bubble, Scene } from './Scene.tsx';
+import { Bubble, Scene, Sprite } from './Scene.tsx';
 
 type PopupKind = 'language' | 'settings' | 'drawer';
 
@@ -129,11 +129,7 @@ export function CoverPage() {
           <VolumeRows />
         </Bubble>
       )}
-      {popup?.kind === 'drawer' && (
-        <Bubble anchor={popup.anchor} title={t('drawer')} onClose={close}>
-          <Drawer />
-        </Bubble>
-      )}
+      {popup?.kind === 'drawer' && <DrawerScene anchor={popup.anchor} onClose={close} />}
     </Scene>
   );
 }
@@ -164,14 +160,38 @@ export function VolumeRows() {
   );
 }
 
-/** 抽屜：先放著不寄的信。這裡只能看；拿出來、處理都在字紙冢頁 */
-function Drawer() {
+/**
+ * 抽屜裡信封擺的位置（原始座標）：前兩個是組員畫的範例位置，其餘照同樣的透視往旁邊擺。
+ * 圖只有兩張（白信封加火漆、牛皮紙信封），輪流用。畫得下的就這幾封，全部的信都列在旁邊的清單。
+ */
+const DRAWER_SLOTS: [art: string, x: number, y: number][] = [
+  ['抽屉-信封例1', 730, 294],
+  ['抽屉-信封例2', 1631, 803],
+  ['抽屉-信封例1', 1560, 300],
+  ['抽屉-信封例2', 520, 690],
+  ['抽屉-信封例1', 1090, 590],
+  ['抽屉-信封例2', 1160, 360],
+];
+
+/** 抽屜：組員畫的抽屜拉開來，先放著不寄的信一封一封躺在裡面。這裡只能看；拿出來、處理都在字紙冢頁 */
+function DrawerScene({ anchor, onClose }: { anchor: HTMLElement; onClose: () => void }) {
   const app = useApp();
   const nav = useNavigate();
   const { lang, t } = useLang();
+  const vp = useViewport();
   const [list, setList] = useState<LetterDTO[] | null | 'error'>(null);
   const [open, setOpen] = useState<string | null>(null);
   const uid = app.user?.id ?? null;
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      onClose();
+      anchor.focus?.();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [anchor, onClose]);
 
   useEffect(() => {
     if (!uid) return;
@@ -185,38 +205,78 @@ function Drawer() {
     };
   }, [uid]);
 
+  // 日期照專案規則用民國紀年；英文、日文介面用當地的寫法
+  const day = (ts: number) => (lang === 'en' || lang === 'ja' ? new Date(ts).toLocaleDateString(lang, { timeZone: 'Asia/Taipei' }) : fmt(ts, { time: false, wk: false }));
+  const title = (u: LetterDTO) => `${day(u.shelvedAt ?? u.createdAt)}　${t('to')} ${u.env.toName || t('someone')}`;
+  const letters = Array.isArray(list) ? list : [];
+  // 抽屜的圖整個縮放到畫面放得下（直的畫面留下半部給清單）
+  const portrait = vp.w / vp.h < 1.1;
+  const s = Math.min((vp.w * 0.96) / SCENE_W, (vp.h * (portrait ? 0.5 : 0.94)) / SCENE_H);
+
+  let panel;
   if (!uid)
-    return (
-      <div className="nd-drawer">
+    panel = (
+      <>
         <p>{t('loginFirst')}</p>
         <button type="button" className="nd-text-choice nd-link" onClick={() => nav('/login?next=' + encodeURIComponent('/'))}>
           {t('login')}
         </button>
-      </div>
+      </>
     );
-  if (list === null) return <p>{t('loading')}</p>;
-  if (list === 'error') return <p>{t('loadError')}</p>;
-  // 日期照專案規則用民國紀年；英文、日文介面用當地的寫法
-  const day = (ts: number) => (lang === 'en' || lang === 'ja' ? new Date(ts).toLocaleDateString(lang, { timeZone: 'Asia/Taipei' }) : fmt(ts, { time: false, wk: false }));
+  else if (list === null) panel = <p>{t('loading')}</p>;
+  else if (list === 'error') panel = <p>{t('loadError')}</p>;
+  else
+    panel = (
+      <>
+        {!letters.length && <p>{t('empty')}</p>}
+        {letters.map((u) => (
+          <div key={u.id}>
+            <button type="button" className="nd-text-choice" aria-expanded={open === u.id} data-letter={u.id} onClick={() => setOpen(open === u.id ? null : u.id)}>
+              {title(u)}
+            </button>
+            {open === u.id && (
+              <div className="nd-drawer-view">
+                <SheetThumb sheet={ownSheet(u)} width={240} env={u.env} />
+              </div>
+            )}
+          </div>
+        ))}
+        <p className="nd-note">{t('drawerNote')}</p>
+        <button type="button" className="nd-text-choice nd-link" onClick={() => nav('/tomb')}>
+          {t('grave')}
+        </button>
+      </>
+    );
+
   return (
-    <div className="nd-drawer">
-      {!list.length && <p>{t('empty')}</p>}
-      {list.map((u) => (
-        <div key={u.id}>
-          <button type="button" className="nd-text-choice" aria-expanded={open === u.id} data-letter={u.id} onClick={() => setOpen(open === u.id ? null : u.id)}>
-            {day(u.shelvedAt ?? u.createdAt)}　{t('to')} {u.env.toName || t('someone')}
-          </button>
-          {open === u.id && (
-            <div className="nd-drawer-view">
-              <SheetThumb sheet={ownSheet(u)} width={240} env={u.env} />
-            </div>
-          )}
+    <section className="nd-drawer-scene" role="dialog" aria-label={t('drawer')} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="nd-drawer-stage" style={{ width: SCENE_W * s, height: SCENE_H * s }}>
+        <div className="nd-drawer-art" style={{ transform: `scale(${s})` }}>
+          <img className="nd-asset" src={A('抽屉-最下')} alt="" draggable={false} style={boxStyle('抽屉-最下', 1)} />
+          {letters.slice(0, DRAWER_SLOTS.length).map((u, i) => {
+            const [art, x, y] = DRAWER_SLOTS[i]!;
+            return (
+              <button
+                key={u.id}
+                type="button"
+                className={'nd-drawer-env' + (open === u.id ? ' nd-selected' : '')}
+                aria-label={title(u)}
+                aria-pressed={open === u.id}
+                data-drawer-env={u.id}
+                style={{ left: x, top: y, width: M[art]!.w, height: M[art]!.h, zIndex: 2 + i }}
+                onClick={() => setOpen(open === u.id ? null : u.id)}
+              >
+                <img src={A(art)} alt="" draggable={false} />
+              </button>
+            );
+          })}
+          <img className="nd-asset nd-drawer-top" src={A('抽屉-最上')} alt="" draggable={false} style={boxStyle('抽屉-最上', 20)} />
         </div>
-      ))}
-      <p className="nd-note">{t('drawerNote')}</p>
-      <button type="button" className="nd-text-choice nd-link" onClick={() => nav('/tomb')}>
-        {t('grave')}
-      </button>
-    </div>
+      </div>
+      <div className="nd-drawer nd-drawer-panel">
+        <Sprite name="叉" label={t('close')} onClick={onClose} className="nd-drawer-close" />
+        {panel}
+      </div>
+    </section>
   );
 }
