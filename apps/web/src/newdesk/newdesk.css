@@ -65,13 +65,21 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 @keyframes nd-drawer-pull{from{transform:translateY(-7%)}to{transform:none}}
 .nd-drawer-art{position:absolute;left:0;top:0;width:2717px;height:1698px;transform-origin:0 0}
 .nd-drawer-art .nd-asset{position:absolute;pointer-events:none}
-.nd-drawer-env{position:absolute;padding:0;transition:transform .5s cubic-bezier(.2,.7,.2,1),filter .5s}
+.nd.nd-drawer-page{z-index:45}
+.nd-drawer-item{position:absolute}
+.nd-drawer-zoom{transform-origin:0 0;display:flex;align-items:flex-end;justify-content:center}
+.nd-drawer-item .titem{width:auto}
+.nd-drawer-item .tag{display:none}
+.nd-drawer-item [role=button]{cursor:pointer}
+.nd-drawer-h{margin:0 26px 2px 0;font-size:22px}
+.nd-drawer-sub{display:block;margin:12px 0 2px;font-size:15px;color:#555b78}
+.nd-drawer-env{display:block;width:100%;height:100%;padding:0;transition:transform .5s cubic-bezier(.2,.7,.2,1),filter .5s}
 .nd-drawer-env img{display:block;width:100%;height:100%;pointer-events:none}
 .nd-drawer-env:hover,.nd-drawer-env:focus-visible,.nd-drawer-env.nd-selected{transform:translateY(-26px) rotate(-1.2deg);filter:drop-shadow(0 22px 14px #26365430)}
-.nd-drawer-panel{position:absolute;right:max(14px,3vw);top:max(14px,5vh);max-height:86dvh;overflow:auto;scrollbar-width:thin;padding:16px 18px 18px;background:#fff;border:9px solid transparent;border-image:url('/newart/窗口.png') 44 fill stretch;font-size:17px;z-index:3}
+.nd-drawer-panel{position:relative;flex:none;align-self:flex-start;margin-top:max(14px,5vh);max-height:86dvh;overflow:auto;scrollbar-width:thin;padding:16px 18px 18px;background:#fff;border:9px solid transparent;border-image:url('/newart/窗口.png') 44 fill stretch;font-size:17px;z-index:3}
 .nd-drawer-panel p{margin:6px 0 12px;white-space:pre-line}
 .nd-drawer-panel>.nd-object.nd-drawer-close{position:absolute;right:0;top:0;width:26px;height:26px}
-@media(max-aspect-ratio:11/10){.nd-drawer-scene{flex-direction:column;justify-content:flex-start;padding-top:8px}.nd-drawer-panel{position:relative;right:auto;top:auto;max-height:44dvh;width:min(340px,92vw)}}
+@media(max-aspect-ratio:11/10){.nd-drawer-scene{flex-direction:column;justify-content:flex-start;padding-top:8px}.nd-drawer-panel{align-self:center;margin-top:0;max-height:44dvh;width:min(340px,92vw)}}
 .nd-drawer .nd-drawer-view{margin:4px 0 12px;display:flex;justify-content:center}
 .nd-drawer .nd-note{font-size:14px;font-weight:400;color:#555b78}
 .nd-link{color:#555eaa;border-bottom:1px dashed #8a91c1!important}
