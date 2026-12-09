@@ -83,7 +83,7 @@ describe("暫時帳號", () => {
       [
         "POST",
         `/letters/${id}/trip`,
-        { place: "box", mode: "walk", box: "green" },
+        { box: "green" },
       ],
       ["GET", "/shipments"],
       ["GET", "/inbox"],
@@ -125,11 +125,7 @@ describe("暫時帳號", () => {
     // 現在可以去郵局了
     expect(
       (
-        await t.req("POST", `/letters/${id}/trip`, g.cookie, {
-          place: "box",
-          mode: "walk",
-          box: "green",
-        })
+        await t.req("POST", `/letters/${id}/trip`, g.cookie, { box: "green" })
       ).statusCode,
     ).toBe(201);
     // 原本瀏覽器的登入期限從 3 天延長成一般的 30 天
@@ -211,11 +207,7 @@ describe("暫時帳號", () => {
     await t.req("POST", `/letters/${tripId}/sheet/chars`, me, { text: "路上" });
     expect(
       (
-        await t.req("POST", `/letters/${tripId}/trip`, me, {
-          place: "box",
-          mode: "walk",
-          box: "green",
-        })
+        await t.req("POST", `/letters/${tripId}/trip`, me, { box: "green" })
       ).statusCode,
     ).toBe(201);
 

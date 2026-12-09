@@ -207,9 +207,7 @@ describe('收信：字型與範本（D-028 信封字型跟信紙一致）', () =
     expect(ff.rawPayload.equals(data)).toBe(true);
 
     await t.req('POST', `/r/${token}/enter`);
-    await t.req('POST', `/r/${token}/open`, undefined, { method: 'knife' });
-    await t.req('POST', `/r/${token}/pour`);
-    const u = json(await t.req('POST', `/r/${token}/unfold`));
+    const u = json(await t.req('POST', `/r/${token}/open`));
     expect(u.letter.sheet.font).toBe(f.font);
     expect(u.letter.sheet.fontUrl).toBe(`/r/${token}/fonts/${f.id}`);
 
@@ -232,9 +230,7 @@ describe('收信：字型與範本（D-028 信封字型跟信紙一致）', () =
     expect(g.pkg.efont).toBe('ming');
     expect(g.pkg.efontUrl).toBeNull();
     await t.req('POST', `/r/${token}/enter`);
-    await t.req('POST', `/r/${token}/open`, undefined, { method: 'knife' });
-    await t.req('POST', `/r/${token}/pour`);
-    const u = json(await t.req('POST', `/r/${token}/unfold`));
+    const u = json(await t.req('POST', `/r/${token}/open`));
     expect(u.letter.sheet).toMatchObject({ style: 'custom', bgTemplate: 'bamboo', fontUrl: null });
   });
 });

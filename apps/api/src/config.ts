@@ -46,8 +46,12 @@ export interface Config {
   contactEmail: string;
   /** 寄信上限（防騷擾）：每人每 24 小時幾封、同一個收件信箱每 24 小時幾封 */
   sendLimit: { perDay: number; perRecipient: number };
+  /** 寄出到送達固定幾秒（D-075，展示用，預設 10）；0 = 照物流時間引擎算真的天數 */
+  deliverySeconds: number;
   /** 頻率限制開關（測試預設關，個別測試再打開） */
   rateLimit: boolean;
+  /** 同一個 IP 的次數上限。教室、公司這種很多人共用一個對外 IP 的場合要調高（預設值是給一般家用網路的） */
+  ipLimit: { guestPerHour: number; loginPerHour: number; verifyPer10Min: number; recvPer10Min: number; trackPer10Min: number };
 }
 
 /** .env.example 與文件裡出現過的範例密鑰，正式環境拒絕使用 */
@@ -128,12 +132,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     enableDevRoutes: !isProd && bool('ENABLE_DEV_ROUTES', true),
     trustProxy: bool('TRUST_PROXY', isProd),
     rateLimit: bool('RATE_LIMIT', nodeEnv !== 'test'),
+    ipLimit: {
+      guestPerHour: int('IP_LIMIT_GUEST_PER_HOUR', 20, 1, 1_000_000),
+      loginPerHour: int('IP_LIMIT_LOGIN_PER_HOUR', 30, 1, 1_000_000),
+      verifyPer10Min: int('IP_LIMIT_VERIFY_PER_10MIN', 30, 1, 1_000_000),
+      recvPer10Min: int('IP_LIMIT_RECV_PER_10MIN', 600, 1, 1_000_000),
+      trackPer10Min: int('IP_LIMIT_TRACK_PER_10MIN', 60, 1, 1_000_000),
+    },
     contactEmail: (env.CONTACT_EMAIL ?? '').trim(),
     // 測試環境預設放寬（既有測試同一天會寄很多封），上限另有專門的測試
     sendLimit: {
       perDay: int('SEND_LIMIT_PER_DAY', nodeEnv === 'test' ? 10_000 : 5, 1, 10_000),
       perRecipient: int('SEND_LIMIT_PER_RECIPIENT', nodeEnv === 'test' ? 10_000 : 1, 1, 10_000),
     },
+    deliverySeconds: int('DELIVERY_SECONDS', nodeEnv === 'test' ? 0 : 10, 0, 86_400),
     adminEmails: (env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     ...overrides,
   };

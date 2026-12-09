@@ -1,5 +1,5 @@
 /**
- * 收信：點開連結就算 enter；每一步（倒出來、攤開、收進收藏）都送後端，內容等攤開後才拿得到。
+ * 收信：按「收下」才算 enter；打開信封、收進抽屜都送後端，內容等打開後才拿得到。
  */
 import type { ReceiveDTO } from '@manxin/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
@@ -12,11 +12,6 @@ const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
 function dto(o: Partial<ReceiveDTO['recv']> = {}, extra: Partial<ReceiveDTO> = {}): ReceiveDTO {
   const { letterId: _l, missing: _m, envLocked: _e, addrOk: _a, emode: _em, ...pkg } = counterOf({
     stampPos: { x: 0.87, y: 0.24, r: 3 },
-    folds: [
-      { a: 'h', at: 0.9426 },
-      { a: 'h', at: 0.4713 },
-    ],
-    pack: { x0: 0, y0: 0, x1: 1, y1: 0.4713 },
     inserted: true,
     sealed: true,
   });
@@ -29,21 +24,11 @@ function dto(o: Partial<ReceiveDTO['recv']> = {}, extra: Partial<ReceiveDTO> = {
     recv: {
       entered: false,
       opened: false,
-      method: null,
-      rough: false,
-      cutPath: '',
-      torn: null,
-      pieces: null,
-      poured: false,
-      unfolded: false,
       collected: false,
       stampTaken: false,
-      stampFiber: false,
       waxTaken: false,
-      waxFiber: false,
       ...o,
-    },
-    letter: null,
+    },    letter: null,
     attachments: null,
     ...extra,
   };
@@ -58,32 +43,32 @@ describe('收信', () => {
     fireEvent.click(screen.getByRole('button', { name: '收下這封信' }));
     await screen.findByRole('button', { name: '翻到背面' });
     expect(api.calls.map((c) => `${c.method} ${c.path}`)).toContain(`POST /r/${TOKEN}/enter`);
+    // 沒有開信刀、手撕、易撕帶了：只有「打開信封」
+    expect(screen.getByRole('button', { name: '打開信封' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '開信刀' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '翻到背面' }));
-    expect(await screen.findByRole('button', { name: '拉易撕帶' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '開信刀' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('沿著紅色易撕帶，從一頭拉到另一頭。')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '翻到正面' })).toBeInTheDocument();
   });
 
-  it('倒出來 → 攤開（內容這時才有）→ 收進收藏', async () => {
-    let state = dto({ entered: true, opened: true, method: 'knife' });
+  it('打開信封（內容這時才有）→ 收進抽屜；沒有倒出來、攤開，也沒有算出來的摺痕線', async () => {
+    let state = dto({ entered: true });
     const api = fakeApi({
       ...BASE_ROUTES,
       'GET /r/:t': () => state,
-      'POST /r/:t/pour': () => (state = { ...state, recv: { ...state.recv, poured: true }, attachments: [] }),
-      'POST /r/:t/unfold': () =>
-        (state = { ...state, recv: { ...state.recv, unfolded: true }, letter: { sheet: sheetOf('小雯：慢慢拆。'), attachments: [], frontAttachmentId: null } }),
+      'POST /r/:t/open': () =>
+        (state = { ...state, recv: { ...state.recv, opened: true }, attachments: [], letter: { sheet: sheetOf('小雯：慢慢拆。'), attachments: [], frontAttachmentId: null } }),
       'POST /r/:t/collect': () => (state = { ...state, recv: { ...state.recv, collected: true } }),
     });
     renderPage(<ReceivePage />, '/r/' + TOKEN, '/r/:token', null);
-    fireEvent.click(await screen.findByRole('button', { name: '倒出來' }));
-    await waitFor(() => expect(document.querySelector('.rv-pack')).not.toBeNull());
-    expect(screen.getByText('點一下摺起來的信紙，把它攤開。')).toBeInTheDocument();
-    fireEvent.click(document.querySelector('.rv-pack')!);
+    fireEvent.click(await screen.findByRole('button', { name: '打開信封' }));
     await waitFor(() => expect(document.querySelector('#rvLetter .type-layer')).toHaveTextContent('小雯：慢慢拆。'));
-    expect(document.querySelectorAll('#rvLetter .crease-h')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: '收進收藏' }));
-    await waitFor(() => expect(screen.getByText(/收好了，放在「收藏」的/)).toBeInTheDocument());
-    expect(api.calls.filter((c) => c.method === 'POST').map((c) => c.path.split('/').pop())).toEqual(['pour', 'unfold', 'collect']);
+    expect(document.querySelector('.rv-pack')).toBeNull();
+    expect(document.querySelectorAll('#rvLetter .crease-h, #rvLetter .crease-v')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '收進抽屜' }));
+    await waitFor(() => expect(screen.getByText('收好了，放在抽屜裡。')).toBeInTheDocument());
+    const posts = api.calls.filter((c) => c.method === 'POST');
+    expect(posts.map((c) => c.path.split('/').pop())).toEqual(['open', 'collect']);
+    expect(posts[0]!.body).toBeUndefined();
   });
 
   it('連結失效（改寄過）：說明，不顯示信', async () => {
@@ -122,15 +107,15 @@ describe('收信的開場與收尾', () => {
     await waitFor(() => expect(hostAnims(spy).length).toBe(1));
     expect(hostAnims(spy)[0]![0]!.opacity).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: '翻到背面' }));
-    expect(await screen.findByRole('button', { name: '開信刀' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '翻到正面' })).toBeInTheDocument();
     spy.mockRestore();
   });
 
   it('已經拆開的信：不再播落到桌上的開場', async () => {
     const spy = vi.spyOn(Element.prototype, 'animate');
-    fakeApi({ ...BASE_ROUTES, 'GET /r/:t': dto({ entered: true, opened: true, method: 'knife' }) });
+    fakeApi({ ...BASE_ROUTES, 'GET /r/:t': dto({ entered: true, opened: true }, { letter: { sheet: sheetOf('小雯：'), attachments: [], frontAttachmentId: null }, attachments: [] }) });
     renderPage(<ReceivePage />, '/r/' + TOKEN, '/r/:token', null);
-    await screen.findByRole('button', { name: '倒出來' });
+    await screen.findByRole('button', { name: '收進抽屜' });
     expect(hostAnims(spy)).toHaveLength(0);
     spy.mockRestore();
   });

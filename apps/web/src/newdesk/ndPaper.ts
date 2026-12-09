@@ -30,6 +30,16 @@ export function layoutOf(p: PaperRef): Layout {
   return { g, uw: (b.inl * U) / g.units, lh: b.lh * U, fs: b.fs * U, x0: b.x0 * U, y0: b.y0 * U };
 }
 
+/**
+ * 橫線信紙：字不放在兩條線的正中間，而是往下靠近底下那條線（像真的寫在線上）。
+ * 回傳要往下移幾 px；格子紙、直書、明信片不移。
+ */
+export function rowDrop(p: PaperRef, L: Layout = layoutOf(p)): number {
+  if (L.g.vertical || p.kind === 'postcard' || p.style === 'grid') return 0;
+  // 字的墨跡底部大約在字框底部往上 fs 的四分之一（量過截圖），所以要再多往下 0.2 個字高才會貼近線
+  return (L.lh - L.fs) / 2 + L.fs * 0.2;
+}
+
 export interface Rect {
   x: number;
   y: number;
@@ -84,6 +94,7 @@ const INK = 'rgba(46,52,58,.9)';
 export function renderChars(host: HTMLElement, sh: SheetDTO, opt: { caret: boolean; color: string }): { i: number; r: Rect }[] {
   const L = layoutOf(sh);
   const { chars, cursor } = placed(sh);
+  const drop = rowDrop(sh, L);
   loadFont(sh.font, sh.fontUrl);
   host.style.fontFamily = fontCSS(sh.font);
   host.style.fontSize = L.fs + 'px';
@@ -100,7 +111,7 @@ export function renderChars(host: HTMLElement, sh: SheetDTO, opt: { caret: boole
     s.className = 'nd-c';
     s.dataset.i = String(i);
     s.textContent = o.c;
-    s.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
+    s.style.cssText = `left:${r.x}px;top:${r.y + drop}px;width:${r.w}px;height:${r.h}px`;
     if (o.m.length) {
       const lg = (g: string) => `linear-gradient(${v ? '90deg,' : ''}${g})`;
       let layers: string[] = [],
@@ -127,7 +138,7 @@ export function renderChars(host: HTMLElement, sh: SheetDTO, opt: { caret: boole
     const r = cellRect(L, cursor[0], cursor[1], 2);
     const c = document.createElement('span');
     c.className = 'nd-caret';
-    c.style.cssText = v ? `left:${r.x + 4}px;top:${r.y}px;width:${r.w - 8}px;height:3px` : `left:${r.x}px;top:${r.y + 4}px;width:3px;height:${r.h - 8}px`;
+    c.style.cssText = v ? `left:${r.x + 4}px;top:${r.y}px;width:${r.w - 8}px;height:3px` : `left:${r.x}px;top:${r.y + 4 + drop}px;width:3px;height:${r.h - 8}px`;
     f.append(c);
   }
   host.replaceChildren(f);

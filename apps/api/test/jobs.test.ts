@@ -126,7 +126,7 @@ describe('24h／48h 提醒、改收件信箱、30 天退信', () => {
     const token = tokenOf((await t.outbox('wen@example.org'))[0]!);
     t.advance(3 * H);
     await t.req('POST', `/r/${token}/enter`);
-    expect((await t.req('POST', `/r/${token}/open`, undefined, { method: 'knife' })).statusCode).toBe(200);
+    expect((await t.req('POST', `/r/${token}/open`)).statusCode).toBe(200);
 
     t.advance(31 * D);
     const r = await t.run();

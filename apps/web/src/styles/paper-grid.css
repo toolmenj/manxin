@@ -29,3 +29,6 @@
 
 /* 書桌上：明信片右半邊（地址、郵票）不能寫正文 */
 #pw .paper[data-kind="postcard"] .pc-side{cursor:not-allowed}
+
+/* 橫線信紙：字往下靠近底下那條線（跟新書桌 ndPaper.ts 的 rowDrop 同一個算法）；格子紙、直書、明信片不動 */
+.paper[data-kind="letter"]:not([data-style="grid"]):not([data-style="bahang"]) .type-layer.gridded .gl > :is(.c,.gs,.gcaret){translate:0 calc((var(--lh) - var(--gfs)) / 2 + var(--gfs) * .2)}

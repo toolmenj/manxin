@@ -13,7 +13,7 @@ import { DESKS, knownTokens } from '../lib/prefs.ts';
 import { fmt } from '../lib/time.ts';
 import { $, hash } from '../lib/util.ts';
 import { useApp } from '../state/app.tsx';
-import { mountLetter, recvPkg, recvSheet, renderPieces } from './Receive.tsx';
+import { mountLetter, recvPkg, recvSheet } from './Receive.tsx';
 
 type LetterItem = CollectionDTO['letters'][number] & { dto: ReceiveDTO | null; token: string | null };
 
@@ -29,9 +29,6 @@ function plainPkg(fromName: string, at: number): ViewPkg {
     stampPos: { x: 0.87, y: 0.24, r: 3 },
     pmPos: { x: 0.77, y: 0.3, r: -10 },
     pmAt: at,
-    folds: [],
-    pack: null,
-    rot: false,
     etxt: { from: { c: [...(fromName || '')], s: [] }, to: { c: [], s: [] } },
     efont: 'kai',
   };
@@ -115,11 +112,11 @@ function StampItem({ x, tokens }: { x: CollectionDTO['stamps'][number]; tokens: 
   const src = x.stampAttachmentId && tk ? recvAttachmentUrl(tk, x.stampAttachmentId) : null;
   return (
     <div className="titem" style={{ ['--tilt' as string]: (hash(x.at + 's') % 11) - 5 + 'deg' }}>
-      <div className={'cstamp' + (x.fiber ? ' fiber' : '')} dangerouslySetInnerHTML={{ __html: stampArt(x.stamp, src) }} />
+      <div className="cstamp" dangerouslySetInnerHTML={{ __html: stampArt(x.stamp, src) }} />
       <span className="tag">
         <i className="hole"></i>
         <b>郵票</b>
-        <span>{x.fiber ? '黏著紙纖維' : x.fromName || ''}</span>
+        <span>{x.fromName || ''}</span>
       </span>
     </div>
   );
@@ -129,11 +126,11 @@ function WaxItem({ x }: { x: CollectionDTO['waxes'][number] }) {
   const { prefs } = useApp();
   return (
     <div className="titem">
-      <div className={'cwax' + (x.fiber ? ' fiber' : '')}>{prefs.era === 'minguo' ? '緘' : '慢'}</div>
+      <div className="cwax">{prefs.era === 'minguo' ? '緘' : '慢'}</div>
       <span className="tag">
         <i className="hole"></i>
         <b>火漆</b>
-        <span>{x.fiber ? '黏著紙纖維' : x.fromName || ''}</span>
+        <span>{x.fromName || ''}</span>
       </span>
     </div>
   );
@@ -161,7 +158,6 @@ function CollDrawer({ C, letters, tokens }: { C: CollectionDTO; letters: LetterI
         {letters.map((it) => (
           <button key={it.no} type="button" className="nd-text-choice" data-letter={it.no} onClick={() => open(it)}>
             {fmt(it.at, { time: false, wk: false })}　{it.fromName || '某個人'}
-            {it.torn ? '・撕破了' : ''}
           </button>
         ))}
       </div>
@@ -190,7 +186,7 @@ function useOpenLetter() {
             </button>
           </div>
           <div className="mcenter">
-            {it.dto && it.token ? <CollView dto={it.dto} token={it.token} era={prefs.era} /> : <p className="hint">這封信是在別的瀏覽器拆的。要再看一次，請用當初 email 裡的開信連結打開。</p>}
+            {it.dto && it.token ? <CollView dto={it.dto} token={it.token} /> : <p className="hint">這封信是在別的瀏覽器拆的。要再看一次，請用當初 email 裡的開信連結打開。</p>}
           </div>
         </>
       ),
@@ -205,7 +201,7 @@ function CollLetter({ it }: { it: LetterItem }) {
   useLayoutEffect(() => {
     const o = ref.current;
     if (!o) return;
-    o.innerHTML = envFrontHTML(pk, { office: it.dto?.office, t: it.dto?.sentAt ?? it.at, stampTaken: it.dto?.recv.stampTaken, stampFiber: it.dto?.recv.stampFiber });
+    o.innerHTML = envFrontHTML(pk, { office: it.dto?.office, t: it.dto?.sentAt ?? it.at, stampTaken: it.dto?.recv.stampTaken });
     const sheet = it.dto && it.token ? recvSheet(it.dto, it.token) : null;
     if (pk.env === 'card' && sheet) {
       const card = $('.ev-card', o);
@@ -237,23 +233,19 @@ function CollLetter({ it }: { it: LetterItem }) {
         <b>{it.fromName || '某個人'}</b>
         <span>
           {fmt(it.at, { time: false, wk: false })}
-          {it.torn ? '・撕破了' : ''}
         </span>
       </span>
     </div>
   );
 }
 
-function CollView({ dto, token, era }: { dto: ReceiveDTO; token: string; era: 'minguo' | '80s' | 'doodle' | 'map' }) {
+function CollView({ dto, token }: { dto: ReceiveDTO; token: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const v = ref.current;
     if (!v) return;
-    if (dto.recv.torn) renderPieces(v, dto, token, era);
-    else {
-      const sheet = recvSheet(dto, token);
-      if (sheet) mountLetter(v, sheet, dto.pkg.folds, Math.min(520, innerWidth - 80));
-    }
-  }, [dto, token, era]);
-  return <div ref={ref} className={dto.recv.torn ? 'rv-pieces' : undefined} style={dto.recv.torn ? { height: 620 } : undefined} />;
+    const sheet = recvSheet(dto, token);
+    if (sheet) mountLetter(v, sheet, Math.min(520, innerWidth - 80));
+  }, [dto, token]);
+  return <div ref={ref} />;
 }

@@ -2,7 +2,7 @@
  * 開發用範例資料（npm run db:seed）。內容取自原型的範例信。
  * 已經有資料就不重複建立。
  */
-import { D, initialRecv, plan, trackNo, type SheetOp } from '@manxin/engine';
+import { D, initialRecv, plan, POST_OFFICE, trackNo, type SheetOp } from '@manxin/engine';
 import pino from 'pino';
 import { eq } from 'drizzle-orm';
 import { Clock } from '../clock.ts';
@@ -79,8 +79,8 @@ export async function seed(db: Db, cfg: Config): Promise<{ created: boolean; ope
 
   // 字紙冢
   for (const [state, txt, days] of [
-    ['crumple', '小雯：\n\n好久不見。', 36],
-    ['fold', '小雯：\n\n妳還記得', 2],
+    ['keep', '小雯：\n\n好久不見。', 36],
+    ['keep', '小雯：\n\n妳還記得', 2],
   ] as const) {
     const [sh] = await db
       .insert(sheets)
@@ -94,7 +94,7 @@ export async function seed(db: Db, cfg: Config): Promise<{ created: boolean; ope
         font: 'typewriter',
         createdAt: at(now - days * D),
         discardState: state,
-        discardAngle: state === 'fold' ? 28 : 0,
+        discardAngle: 0,
         discardedAt: at(now - days * D),
       })
       .returning();
@@ -105,7 +105,7 @@ export async function seed(db: Db, cfg: Config): Promise<{ created: boolean; ope
   const sentAt = now - 10 * D;
   const L = await addLetter('sent', env, chars([['小雯：\n\n這是一封範例信。慢慢拆。\n\n阿哲']]), { sentAt: at(sentAt) });
   const no = trackNo(`seed-${L.id}`);
-  const P = plan({ no, sentAt, office: '巷口郵筒', box: 'green', env }, { calendar: DEFAULT_CALENDAR });
+  const P = plan({ no, sentAt, office: POST_OFFICE, box: 'green', env }, { calendar: DEFAULT_CALENDAR });
   const pkg = {
     env: 'kraft',
     stamp: 'plum',
@@ -116,12 +116,6 @@ export async function seed(db: Db, cfg: Config): Promise<{ created: boolean; ope
     stampPos: { x: 0.87, y: 0.24, r: 3 },
     pmPos: { x: 0.77, y: 0.3, r: -10 },
     pmAt: sentAt,
-    folds: [
-      { a: 'h', at: 0.9427 },
-      { a: 'h', at: 0.4713 },
-    ],
-    pack: { x0: 0, y0: 0, x1: 1, y1: 0.4713 },
-    rot: false,
     inserted: true,
     sealed: true,
     etxt: { from: { c: [], s: [] }, to: { c: [...'小雯 收'], s: [] } },
@@ -134,7 +128,7 @@ export async function seed(db: Db, cfg: Config): Promise<{ created: boolean; ope
       letterId: L.id,
       userId: zhe!.id,
       sentAt: at(sentAt),
-      office: '巷口郵筒',
+      office: POST_OFFICE,
       box: 'green',
       env,
       pkg,

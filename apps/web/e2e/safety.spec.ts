@@ -28,13 +28,9 @@ async function sendAndDeliver(req: APIRequestContext, to: string): Promise<{ no:
   };
   const L = await (await ok(req.post(`${API}/letters`, { data: { env: { fromName: '阿哲', fromAddr: '臺北市', toName: '小雯', toEmail: to, toAddr: '臺南市' } } }))).json();
   await ok(req.post(`${API}/letters/${L.id}/sheet/chars`, { data: { text: '這是一封測試用的信。' } }));
-  await ok(req.post(`${API}/letters/${L.id}/trip`, { data: { place: 'box', mode: 'walk', box: 'green' } }));
-  await ok(req.post(`${API}/dev/clock`, { data: { advanceMs: 3600_000 } }));
+  await ok(req.post(`${API}/letters/${L.id}/trip`));
   for (const [u, d] of [
-    ['trip/enter'],
     ['counter/confirm-address'],
-    ['counter/folds', { edge: 'b', at: (1.414 * 2) / 3 }],
-    ['counter/folds', { edge: 'b', at: 1.414 / 3 }],
     ['counter/insert'],
     ['counter/seal'],
     ['counter/stamp', { x: 0.87, y: 0.24, r: 3 }],

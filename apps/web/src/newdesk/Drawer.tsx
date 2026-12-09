@@ -5,6 +5,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { A, boxStyle, SCENE_H, SCENE_W, useViewport } from './art.ts';
+import { sfx } from './audio.ts';
 import { useLang } from './i18n.ts';
 import { Scene, Sprite } from './Scene.tsx';
 
@@ -45,6 +46,9 @@ function place(items: DrawerItem[]): { it: DrawerItem; x: number; y: number }[] 
 export function DrawerStage({ label, items, onClose, children }: { label: string; items: DrawerItem[]; onClose: () => void; children: ReactNode }) {
   const { t } = useLang();
   const vp = useViewport();
+
+  // 拉開抽屜的聲音
+  useEffect(() => sfx('paper'), []);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

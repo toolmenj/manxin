@@ -6,7 +6,7 @@ import {
   applyOp,
   applyOps,
   hash,
-  placeById,
+  POST_OFFICE,
   checkOp,
   hasContent,
   unsentAskDue,
@@ -127,19 +127,13 @@ export async function activeTrip(db: Db, letterId: string): Promise<TripRow | nu
   return rows[0] ?? null;
 }
 
-export function tripDTO(t: TripRow, now: number): TripDTO {
+export function tripDTO(t: TripRow): TripDTO {
   return {
     id: t.id,
     letterId: t.letterId,
-    place: t.place as TripDTO['place'],
-    placeName: placeById(t.place)?.name ?? t.place,
-    mode: t.mode as TripDTO['mode'],
+    placeName: POST_OFFICE,
     box: t.box as TripDTO['box'],
     startAt: t.startAt.getTime(),
-    arriveAt: t.arriveAt.getTime(),
-    enteredAt: ms(t.enteredAt),
-    serverNow: now,
-    arrived: now >= t.arriveAt.getTime(),
   };
 }
 
@@ -163,7 +157,7 @@ export async function letterDTO(ctx: Ctx, L: LetterRow, db: Db = ctx.db): Promis
     askedAt: ms(L.askedAt),
     askDue: L.status === 'shelved' && L.shelvedAt ? unsentAskDue(L.shelvedAt.getTime(), ms(L.askedAt), now) : false,
     askAt: L.status === 'shelved' && L.shelvedAt ? nextUnsentAsk(L.shelvedAt.getTime(), ms(L.askedAt)) : null,
-    trip: trip ? tripDTO(trip, now) : null,
+    trip: trip ? tripDTO(trip) : null,
   };
 }
 
@@ -180,7 +174,7 @@ export async function letterHas(db: Db, letterId: string): Promise<boolean> {
 export async function assertWritable(db: Db, L: LetterRow): Promise<void> {
   if (L.status === 'sent') fail(409, 'LETTER_LOCKED', '信已經寄出，內容不能再改');
   if (L.status === 'shelved') fail(409, 'LETTER_LOCKED', '這封信先放著了，拿出來才能繼續寫');
-  if (await activeTrip(db, L.id)) fail(409, 'LETTER_LOCKED', '信帶去郵局了，回家才能繼續寫');
+  if (await activeTrip(db, L.id)) fail(409, 'LETTER_LOCKED', '信已經拿到郵局櫃台了，帶回書桌才能繼續寫');
 }
 
 /* ---------- 建立 ---------- */
@@ -451,32 +445,22 @@ export async function transcribe(ctx: Ctx, userId: string, letterId: string): Pr
   });
 }
 
-/** 舊信紙處理：字紙冢（保存，保留狀態）／垃圾桶（真的刪除，D-009 暫照規格） */
-export async function discardRef(
-  ctx: Ctx,
-  userId: string,
-  letterId: string,
-  sheetId: string,
-  state: DiscardState,
-  to: 'tomb' | 'trash',
-): Promise<LetterDTO> {
+/** 把桌邊的舊信紙收進抽屜（字紙冢），保持完好。D-076：不再有揉成團／對摺，也不能丟垃圾桶 */
+export async function stashRefs(db: Db, letterId: string, at: Date, sheetId?: string): Promise<number> {
+  const rows = await db
+    .update(sheets)
+    .set({ role: 'tomb', discardState: 'keep', discardAngle: 0, discardedAt: at })
+    .where(and(eq(sheets.letterId, letterId), eq(sheets.role, 'ref'), ...(sheetId ? [eq(sheets.id, sheetId)] : [])))
+    .returning({ id: sheets.id });
+  return rows.length;
+}
+
+/** 舊信紙收進抽屜（單張） */
+export async function discardRef(ctx: Ctx, userId: string, letterId: string, sheetId: string): Promise<LetterDTO> {
   return ctx.db.transaction(async (tx) => {
     const L = await getLetter(tx, userId, letterId, true);
     await assertWritable(tx, L);
-    const rows = await tx
-      .select()
-      .from(sheets)
-      .where(and(eq(sheets.id, sheetId), eq(sheets.letterId, L.id), eq(sheets.role, 'ref')));
-    const sh = rows[0] ?? notFound('桌邊沒有這張舊信紙');
-    if (to === 'trash') {
-      await tx.delete(sheets).where(eq(sheets.id, sh.id));
-    } else {
-      // 角度與原型相同：由信紙 id 決定
-      await tx
-        .update(sheets)
-        .set({ role: 'tomb', discardState: state, discardAngle: Math.round((hash(sh.id) % 70) - 35), discardedAt: ctx.clock.date() })
-        .where(eq(sheets.id, sh.id));
-    }
+    if (!(await stashRefs(tx, L.id, ctx.clock.date(), sheetId))) notFound('桌邊沒有這張舊信紙');
     return letterDTO(ctx, L, tx);
   });
 }

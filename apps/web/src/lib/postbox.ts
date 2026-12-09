@@ -107,8 +107,10 @@ export async function shakeBox(pbx: HTMLElement, era: Era | string, k = 1): Prom
 /**
  * 拖到郵筒上放開之後：信封對準投信口、輕輕卡一下、慢慢滑進去（露在外面的部分越來越少）、郵筒晃一下。
  * g 是 dragPiece 的影子（position:fixed）。回傳一個「退回來」的函式：寄不出去時把信從投信口抽回來。
+ * opt.tilt：投信口是斜的（手繪郵筒有透視），信封跟著轉這個角度；opt.shake = false：郵筒不晃（手繪郵筒是貼著畫面邊緣的一張大圖，晃起來會露出邊）。
  */
-export async function slideIntoSlot(g: HTMLElement, pbx: HTMLElement, era: Era | string): Promise<() => Promise<void>> {
+export async function slideIntoSlot(g: HTMLElement, pbx: HTMLElement, era: Era | string, opt: { tilt?: number; shake?: boolean } = {}): Promise<() => Promise<void>> {
+  const tilt = opt.tilt ?? 0;
   const slit = ($('.slit', pbx) ?? pbx).getBoundingClientRect();
   const w0 = g.offsetWidth || g.getBoundingClientRect().width || 1,
     h0 = g.offsetHeight || g.getBoundingClientRect().height || 1,
@@ -122,7 +124,7 @@ export async function slideIntoSlot(g: HTMLElement, pbx: HTMLElement, era: Era |
     tyHover = line - 16 - (T0 + h0),
     tyTouch = line - (T0 + h0),
     tyIn = tyTouch + s * h0 + 2;
-  const T = (y: number, r = 0) => `translate(${tx.toFixed(1)}px,${y.toFixed(1)}px) rotate(${r.toFixed(2)}deg) scale(${s.toFixed(4)})`;
+  const T = (y: number, r = 0) => `translate(${tx.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(r + tilt).toFixed(2)}deg) scale(${s.toFixed(4)})`;
   const clip = (frac: number) => `inset(0px 0px ${(h0 * frac).toFixed(1)}px 0px)`;
   g.style.transformOrigin = '50% 100%';
   const r1 = jit(1.6);
@@ -131,7 +133,7 @@ export async function slideIntoSlot(g: HTMLElement, pbx: HTMLElement, era: Era |
     g,
     [
       { transform: t0 },
-      { transform: `translate(${tx.toFixed(1)}px,${(tyHover - 12).toFixed(1)}px) rotate(-5deg) scale(${(s * 1.05).toFixed(4)})`, offset: 0.6 },
+      { transform: `translate(${tx.toFixed(1)}px,${(tyHover - 12).toFixed(1)}px) rotate(${(tilt - 5).toFixed(2)}deg) scale(${(s * 1.05).toFixed(4)})`, offset: 0.6 },
       { transform: T(tyHover, r1) },
     ],
     { d: 760, e: INOUT },
@@ -153,7 +155,8 @@ export async function slideIntoSlot(g: HTMLElement, pbx: HTMLElement, era: Era |
   );
   g.style.opacity = '0';
   // 4. 落到底，郵筒晃一下
-  await shakeBox(pbx, era);
+  if (opt.shake !== false) await shakeBox(pbx, era);
+  else await wait(500);
   return async () => {
     g.style.opacity = '1';
     await anim(

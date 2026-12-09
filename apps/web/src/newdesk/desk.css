@@ -7,6 +7,8 @@
 .nd-home{z-index:20}
 .nd-side-controls{position:absolute;inset:0;pointer-events:none;z-index:20}
 .nd-side-controls>.nd-object{pointer-events:auto}
+/* 鋼筆擺出來的時候，勾、語言、設定剛好壓在筆桿上：往左挪到筆的旁邊（筆桿在這個高度的左緣約 x=2511～2570） */
+.nd-side-controls.nd-beside-pen>.nd-object{transform:translateX(-170px)}
 
 /* 信紙 */
 .nd-paper-stack{position:absolute;left:404px;top:177px;width:1775px;height:1521px;z-index:3}
@@ -18,10 +20,14 @@
 .nd-paper-stack:has(>.nd-add:hover) .nd-add-blue{opacity:1}
 .nd-paper{position:absolute;inset:0;isolation:isolate;overflow:visible}
 .nd-paper-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;max-width:none}
-.nd-paper-white{position:absolute;inset:1% 1.2% 0;background:white;z-index:-1}
-.nd-postcard .nd-paper-white{inset:1%}
-.nd-paper-content{position:absolute;left:4%;right:6%;top:8%;bottom:0;overflow:hidden;clip-path:inset(0);background:white;transform:rotate(-4.7deg);transform-origin:top left}
-.nd-postcard .nd-paper-content{inset:3%;transform:none;background:transparent}
+/* 信紙的白底用組員畫的「信纸垫底-标准」（形狀跟外框線一樣是斜的）；明信片與全螢幕沒有對應的圖，用純白 */
+.nd-paper-white{position:absolute;inset:0;background:url('/newart/信纸垫底-标准.png') center/100% 100% no-repeat;z-index:-1}
+.nd-postcard .nd-paper-white{inset:1%;background:white}
+.nd-desk.nd-full .nd-paper-white{inset:1% 1.2% 0;background:white}
+/* 位置與角度照「信纸」外框線量的（線約斜 3.9 度）：寫字的紙要整張落在框線裡面，不能蓋到上緣的線 */
+.nd-paper-content{position:absolute;left:2.6%;right:7.4%;top:9.1%;bottom:0;overflow:hidden;clip-path:inset(0);background:white;transform:rotate(-3.9deg);transform-origin:top left}
+/* 明信片：打字範圍的右邊界（紙寬 53.5%）對到圖上的分隔線（卡片寬 44.66%）左邊一點，所以信紙只佔卡片寬的 81.65%（Desk.tsx 的 CARD_DOC） */
+.nd-postcard .nd-paper-content{inset:1% 0 0;transform:none;background:transparent}
 .nd-document-scroll{position:absolute;inset:0;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .nd-document-scroll::-webkit-scrollbar{display:none}
 .nd-doc-spacer{position:relative;width:100%}
@@ -33,7 +39,7 @@
 .nd-paper-pattern.nd-paper-pad{left:-9.1px;top:-31.7px;width:1218.2px}
 .nd-paper-pattern.nd-paper-bg{height:100%;object-fit:cover}
 .nd-paper-texture{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply;opacity:.13;pointer-events:none;z-index:-1;max-width:none}
-.nd-postcard-custom{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:-2;max-width:none}
+.nd-postcard-custom{position:absolute;left:0;top:-1.2%;width:122.5%;height:122.5%;object-fit:cover;pointer-events:none;z-index:-2;max-width:none}
 
 /* 後端的字：一字一格，絕對定位 */
 .nd-chars{position:absolute;inset:0;z-index:2;pointer-events:none;user-select:none;-webkit-user-select:none;font-weight:400}
@@ -62,9 +68,9 @@
 /* 圖很小（三個點，82×31），平板上只有三十幾像素寬：點擊區往外加大，圖不變 */
 .nd-more::after{content:'';position:absolute;inset:-28px -50px -56px}
 .nd-more.nd-more-in{position:absolute;right:2.5%;top:1%;width:82px;height:31px}
-.nd-postcard /* 圖很小（三個點，82×31），平板上只有三十幾像素寬：點擊區往外加大，圖不變 */
-.nd-more::after{content:'';position:absolute;inset:-28px -50px -56px}
-.nd-more.nd-more-in{top:2%;right:2%}
+/* 明信片、全螢幕：三個點放在紙的右上角外面，不壓在外框線上 */
+.nd-postcard .nd-more.nd-more-in{top:-5.5%;right:1.5%}
+.nd-more-bubble>.nd-object.nd-bubble-close{right:6px;top:6px}
 .nd-bubble.nd-more-bubble{width:360px;max-width:none;height:150px;padding:0}
 .nd-more-bubble .nd-bubble-content{overflow:visible}
 .nd-more-choices{position:absolute;inset:0}
@@ -85,6 +91,7 @@
 
 /* 筆、橡皮、附件 */
 .nd-eraser{z-index:9}
+.nd-pen-cap.nd-capped{rotate:-10deg;z-index:9;transition:rotate .5s}
 .nd-attachment .nd-count{position:absolute;right:8%;top:6%;min-width:44px;height:44px;border-radius:22px;background:#eef0fb;color:#4b5598;font-size:30px;line-height:44px;text-align:center}
 
 /* 鍵盤 */
@@ -110,7 +117,7 @@
 .nd-reference-body{position:absolute;inset:10% 7% 0;overflow:auto;scrollbar-width:none}
 .nd-ref-view{position:relative;overflow:hidden}
 .nd-ref-doc{position:absolute;left:0;top:0;transform-origin:0 0}
-.nd-reference-layer>.nd-object.nd-reference-close{position:absolute;right:25px;top:25px;width:49px;height:47px;z-index:4}
+.nd-reference-layer>.nd-object.nd-reference-close{position:absolute;right:72px;top:64px;width:49px;height:47px;z-index:4}
 .nd-reference-open{display:none}
 .nd-reference-layer.nd-minimized{clip-path:inset(88% 0 0);z-index:9}
 .nd-reference-layer.nd-minimized .nd-reference-body,.nd-reference-layer.nd-minimized .nd-reference-close{display:none}
@@ -120,6 +127,7 @@
 .nd-desk.nd-full .nd-paper-stack{left:72px;top:53px;width:2573px;height:1645px}
 .nd-desk.nd-full .nd-paper-stack.nd-postcard{left:141px;top:114px;width:2436px;height:1536px}
 .nd-desk.nd-full .nd-paper-content{transform:none;inset:3%}
+.nd-desk.nd-full .nd-postcard .nd-paper-content{inset:1% 0 0}
 .nd-desk.nd-full :is(.nd-pen-edit,.nd-pen-lock,.nd-eraser,.nd-pen-cap,.nd-postcard-back,.nd-paper-return,.nd-attachment,.nd-side-controls,.nd-home,.nd-keyboard-wrap,.nd-switch-keyboard){display:none}
 .nd-object.nd-exit-full{position:absolute;right:3.3%;top:3.2%;width:82px;height:82px;z-index:50}
 
@@ -144,3 +152,13 @@
 .nd-lock .nd-text-choice{display:inline-block}
 
 @media(pointer:coarse){.nd-more{opacity:1}.nd-paper-stack{touch-action:none}.nd-document-scroll{touch-action:pan-y}.nd-document.nd-inking{touch-action:none}}
+/* 第一次進書桌的引導：鍵盤和兩支筆慢慢晃、帶一點藍墨色的光，上方一句話；選了其中一個就消失 */
+.nd-first-hint{position:absolute;left:50%;top:34px;translate:-50% 0;z-index:30;margin:0;padding:16px 44px;border-radius:999px;background:rgba(255,255,255,.94);color:#555eaa;font-size:46px;letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 22px rgba(41,47,72,.16);pointer-events:none;animation:nd-hint-in 1.2s ease both}
+.nd-desk.nd-pick-first :is(.nd-pen-edit,.nd-pen-lock,.nd-keyboard-wrap){animation:nd-pick-sway 3.2s ease-in-out infinite}
+.nd-desk.nd-pick-first .nd-pen-lock{animation-delay:.5s}
+.nd-desk.nd-pick-first .nd-keyboard-wrap{animation-name:nd-pick-glow;animation-delay:1s}
+@keyframes nd-hint-in{from{opacity:0;translate:-50% -14px}to{opacity:1;translate:-50% 0}}
+@keyframes nd-pick-sway{0%,100%{rotate:0deg;filter:drop-shadow(0 0 0 rgba(85,94,170,0))}50%{rotate:1.4deg;filter:drop-shadow(0 0 16px rgba(85,94,170,.75))}}
+@keyframes nd-pick-glow{0%,100%{filter:drop-shadow(0 0 0 rgba(85,94,170,0))}50%{filter:drop-shadow(0 0 18px rgba(85,94,170,.7))}}
+.nd-desk.nd-full .nd-first-hint{display:none}
+@media(prefers-reduced-motion:reduce){.nd-first-hint,.nd-desk.nd-pick-first :is(.nd-pen-edit,.nd-pen-lock,.nd-keyboard-wrap){animation:none}.nd-desk.nd-pick-first :is(.nd-pen-edit,.nd-pen-lock,.nd-keyboard-wrap){filter:drop-shadow(0 0 12px rgba(85,94,170,.6))}}

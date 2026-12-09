@@ -11,10 +11,10 @@ export async function authRoutes(app: FastifyInstance) {
   app.post<{ Body: { email: string } }>(
     '/auth/magic-link',
     {
-      // 同一個信箱一小時最多 5 封登入信、同一個 IP 一小時 30 次（避免寄信轟炸、燒寄信額度）
+      // 同一個信箱一小時最多 5 封登入信、同一個 IP 一小時預設 30 次、可用 IP_LIMIT_LOGIN_PER_HOUR 調（避免寄信轟炸、燒寄信額度）
       preHandler: limit([
         { name: 'login-email', max: 5, windowMs: HOUR, key: (req) => normEmail((req.body as { email?: string })?.email ?? '') || null },
-        { name: 'login-ip', max: 30, windowMs: HOUR, key: byIp },
+        { name: 'login-ip', max: ctx.cfg.ipLimit.loginPerHour, windowMs: HOUR, key: byIp },
       ]),
       schema: {
         body: { type: 'object', required: ['email'], additionalProperties: false, properties: { email: { type: 'string', maxLength: 254 } } },
@@ -29,7 +29,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.post<{ Body: { token: string } }>(
     '/auth/verify',
     {
-      preHandler: limit([{ name: 'verify-ip', max: 30, windowMs: 10 * MIN, key: byIp }]),
+      preHandler: limit([{ name: 'verify-ip', max: ctx.cfg.ipLimit.verifyPer10Min, windowMs: 10 * MIN, key: byIp }]),
       schema: {
         body: { type: 'object', required: ['token'], additionalProperties: false, properties: { token: { type: 'string', maxLength: 200 } } },
       },
@@ -48,7 +48,7 @@ export async function authRoutes(app: FastifyInstance) {
   );
 
   // 還沒登入就先寫信（D-056）：開暫時帳號。已經有登入狀態（正式或暫時）就沿用，不會重開
-  app.post('/auth/guest', { preHandler: limit([{ name: 'guest-ip', max: 20, windowMs: HOUR, key: byIp }]) }, async (req, reply) => {
+  app.post('/auth/guest', { preHandler: limit([{ name: 'guest-ip', max: ctx.cfg.ipLimit.guestPerHour, windowMs: HOUR, key: byIp }]) }, async (req, reply) => {
     if (req.user) return { user: req.user };
     const r = await startGuest(ctx);
     reply.setCookie(SESSION_COOKIE, r.sessionToken, { path: '/', httpOnly: true, sameSite: 'lax', secure: ctx.cfg.isProd, expires: new Date(r.expiresAt) });

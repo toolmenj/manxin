@@ -3,7 +3,7 @@
  * 書寫只送追加操作（SheetWriter）：字、塗改、筆畫、移動打字頭。落子無悔的防護在 lib/noRegret.ts。
  * 打字頭：點紙上的格子、方向鍵、Home／End 可以移過去（只能停在空格；明信片右半邊不能寫正文），Enter 換行；沒有退格。
  */
-import { canMoveTo, cellKey, fitText, gridCursor, inkOf, nextFreeInRow, paperGrid, type Cell, type DiscardState, type FontDTO, type LetterDTO, type MarkTool, type PaperTemplateDTO, type SheetDTO, type Stroke } from '@manxin/shared';
+import { canMoveTo, cellKey, fitText, gridCursor, inkOf, nextFreeInRow, paperGrid, type Cell, type FontDTO, type LetterDTO, type MarkTool, type PaperTemplateDTO, type SheetDTO, type Stroke } from '@manxin/shared';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api, attachmentUrl, fileUrl, isApiError } from '../api/client.ts';
@@ -14,9 +14,8 @@ import { eraDefaults, letterHas, loadCurrentLetter, ownSheet } from '../lib/lett
 import { anim, INOUT, RM } from '../lib/motion.ts';
 import { guardNoRegret, guardWritingArea } from '../lib/noRegret.ts';
 import { buildPaper, cellFromPoint, drawInk, drawX, fontLoaded, FONTS, hasContent, inHandArea, INKS, isCustomFont, PENS, registerFont, renderType, strokeDraw, type Paper } from '../lib/paper.ts';
-import { DESKS, type DeskKind, type TwMode } from '../lib/prefs.ts';
+import { type DeskKind, type TwMode } from '../lib/prefs.ts';
 import { loadPhrases, PinyinComposer } from '../lib/pinyin.ts';
-import { trashScene } from '../lib/scenes.ts';
 import { contentOf, paperOfSheet, SheetWriter, type WriterStatus } from '../lib/sheetWriter.ts';
 import { D, fmt } from '../lib/time.ts';
 import { clack, Typewriter } from '../lib/typewriter.ts';
@@ -33,9 +32,6 @@ const STYLE_OPTS: [SheetDTO['style'], string][] = [
 
 const FIX_TOOLS: { t: MarkTool; label: string; style: React.CSSProperties; ch: string }[] = [
   { t: 's1', label: '單橫線', style: { textDecoration: 'line-through' }, ch: '字' },
-  { t: 's2', label: '雙橫線', style: { textDecoration: 'line-through double' }, ch: '字' },
-  { t: 'x', label: '打叉', style: {}, ch: '✕' },
-  { t: 'blk', label: '塗黑', style: { background: '#2E343A', color: '#2E343A' }, ch: '字' },
 ];
 
 const clampStrokePts = (pts: [number, number, number][]): [number, number, number][] =>
@@ -781,7 +777,7 @@ export function DeskPage() {
   const takeOut = async (u: LetterDTO) => {
     if (!L) return;
     if (trip) {
-      toast('你正在去郵局的路上，回來再拿。');
+      toast('書桌上的信還在郵局櫃台，先把它帶回書桌再拿。');
       return;
     }
     try {
@@ -807,27 +803,16 @@ export function DeskPage() {
         <RefModal
           sheet={vs}
           env={L.env}
-          onTrash={async (state) => {
+          onTomb={async () => {
             try {
-              const nl = await api.discardRef(L.id, sh.id, state, 'trash');
-              closeModal();
-              setLetter(nl);
-              await trashScene(vs, state, L.env, prefs.era);
-            } catch (e) {
-              toast((e as Error).message);
-              closeModal();
-            }
-          }}
-          onTomb={async (state) => {
-            try {
-              const nl = await api.discardRef(L.id, sh.id, state, 'tomb');
+              const nl = await api.discardRef(L.id, sh.id);
               // 動畫跑完再關（RefModal 會同時等動畫）
               setTimeout(() => {
                 closeModal();
                 setLetter(nl);
                 void app.refreshCounts();
-                toast('送去字紙冢了。');
-              }, RM ? 0 : 1950);
+                toast('收進抽屜了。');
+              }, RM ? 0 : 1450);
               return true;
             } catch (e) {
               toast((e as Error).message);
@@ -981,16 +966,6 @@ export function DeskPage() {
               <path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          <div className="tgroup">
-            <span className="label">書桌</span>
-            <div className="seg" id="deskSeg">
-              {(Object.keys(DESKS) as DeskKind[]).map((k) => (
-                <button key={k} type="button" data-v={k} aria-pressed={prefs.desk === k} onClick={() => setPrefs({ desk: k })}>
-                  {k === 'wood' ? '木桌・綠檯燈' : k === 'white' ? '白桌・燈帶' : '課桌'}
-                </button>
-              ))}
-            </div>
-          </div>
           <div className="tgroup">
             <span className="label">用紙</span>
             <div className="seg" id="kindSeg">
@@ -1211,10 +1186,10 @@ export function DeskPage() {
           <DeskDeco desk={prefs.desk} />
           <div className="desk-lock" id="deskLock" hidden={!trip}>
             <div>
-              <b className="h2">信在你身上</b>
-              <p className="hint">你正帶著它去郵局。到郵局前，信是封好的。</p>
+              <b className="h2">信在郵局櫃台</b>
+              <p className="hint">信已經拿到郵局櫃台了。要再改，先到櫃台把它帶回書桌。</p>
               <button type="button" className="btn primary" onClick={() => nav('/post')}>
-                看路程
+                去櫃台
               </button>
             </div>
           </div>
@@ -1337,7 +1312,7 @@ export function DeskPage() {
               ))
             )}
           </div>
-          <p className="hint">謄一份新的之後，舊的那張移到這裡當參考。寄出前，要決定它進字紙冢還是垃圾桶。</p>
+          <p className="hint">謄一份新的之後，舊的那張移到這裡當參考。點它可以收進抽屜；寄信時還留在桌邊的，也會一起收進抽屜。</p>
         </aside>
       </div>
     </>

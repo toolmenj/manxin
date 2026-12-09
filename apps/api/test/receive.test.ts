@@ -24,69 +24,39 @@ async function delivered(text = '小雯：\n\n慢慢拆。'): Promise<{ token: s
 }
 
 describe('開信流程', () => {
-  it('連結：沒點開不能開；開信即簽收；倒出來 → 攤開才看得到內容 → 收進收藏', async () => {
+  it('連結：沒收下不能開；打開就看得到內容、算簽收；再收進抽屜', async () => {
     const { token, no } = await delivered();
     const g = json(await t.req('GET', `/r/${token}`));
     expect(g.recv.entered).toBe(false);
     expect(g.letter).toBeNull();
     expect(g.attachments).toBeNull();
-    expect(g.pkg.folds).toHaveLength(2);
-    expect(json(await t.req('POST', `/r/${token}/open`, undefined, { method: 'knife' })).error.details.reason).toBe('NOT_ENTERED');
+    expect(json(await t.req('POST', `/r/${token}/open`)).error.details.reason).toBe('NOT_ENTERED');
 
     await t.req('POST', `/r/${token}/enter`);
-    expect(json(await t.req('POST', `/r/${token}/pour`)).error.details.reason).toBe('NOT_OPENED');
-    const o = json(await t.req('POST', `/r/${token}/open`, undefined, { method: 'knife', cutPath: 'M0 6 L100 6' }));
-    expect(o.recv.opened).toBe(true);
-    expect(o.recv.rough).toBe(false); // 郵政信封、開信刀
+    expect(json(await t.req('POST', `/r/${token}/collect`)).error.details.reason).toBe('NOT_OPENED');
+    const o = json(await t.req('POST', `/r/${token}/open`));
+    expect(o.recv).toEqual({ entered: true, opened: true, collected: false, stampTaken: false, waxTaken: false });
     expect(json(await t.req('GET', `/track/${no}`)).state).toBe('signed');
-    expect(o.letter).toBeNull();
-
-    expect(json(await t.req('POST', `/r/${token}/collect`)).error.details.reason).toBe('NOT_UNFOLDED');
-    await t.req('POST', `/r/${token}/pour`);
-    const u = json(await t.req('POST', `/r/${token}/unfold`));
-    expect(u.letter.sheet.chars.map((c: { c: string }) => c.c).join('')).toBe('小雯：\n\n慢慢拆。');
+    expect(o.letter.sheet.chars.map((c: { c: string }) => c.c).join('')).toBe('小雯：\n\n慢慢拆。');
     expect(json(await t.req('POST', `/r/${token}/collect`)).recv.collected).toBe(true);
     expect((await t.req('POST', `/r/${token}/collect`)).statusCode).toBe(409);
-    expect((await t.req('POST', `/r/${token}/open`, undefined, { method: 'tear' })).statusCode).toBe(409);
+    expect((await t.req('POST', `/r/${token}/open`)).statusCode).toBe(409);
+    // 拿掉的動作：倒出來、攤開、撕毀、拼碎片
+    for (const a of ['pour', 'unfold', 'tear', 'pieces']) expect((await t.req('POST', `/r/${token}/${a}`, undefined, {})).statusCode).toBe(404);
   });
 
-  it('撬郵票：40% 紙纖維由伺服器決定並存檔；收藏屬於收件信箱', async () => {
-    let fibers = 0;
-    const N = 12;
-    for (let i = 0; i < N; i++) {
-      const { token } = await delivered(`第 ${i} 封`);
-      await t.req('POST', `/r/${token}/enter`);
-      const r = json(await t.req('POST', `/r/${token}/pry-stamp`));
-      expect(r.recv.stampTaken).toBe(true);
-      expect(typeof r.recv.stampFiber).toBe('boolean');
-      if (r.recv.stampFiber) fibers++;
-      // 結果存檔：再讀一次一樣
-      expect(json(await t.req('GET', `/r/${token}`)).recv.stampFiber).toBe(r.recv.stampFiber);
-      expect((await t.req('POST', `/r/${token}/pry-stamp`)).statusCode).toBe(409);
-      expect(json(await t.req('POST', `/r/${token}/pry-wax`)).error.details.reason).toBe('NO_WAX');
-    }
-    expect(fibers).toBeGreaterThanOrEqual(0);
-    expect(fibers).toBeLessThanOrEqual(N);
+  it('撬郵票：只能撬一次；收藏屬於收件信箱', async () => {
+    const { token } = await delivered('撬郵票');
+    await t.req('POST', `/r/${token}/enter`);
+    const r = json(await t.req('POST', `/r/${token}/pry-stamp`));
+    expect(r.recv.stampTaken).toBe(true);
+    expect((await t.req('POST', `/r/${token}/pry-stamp`)).statusCode).toBe(409);
+    expect(json(await t.req('POST', `/r/${token}/pry-wax`)).error.details.reason).toBe('NO_WAX');
     const wen = await t.login('wen@example.org');
     const c = json(await t.req('GET', '/collection', wen));
-    expect(c.stamps.length).toBeGreaterThanOrEqual(N);
-    expect(c.stamps.filter((s: { fiber: boolean }) => s.fiber)).toHaveLength(fibers);
+    expect(c.stamps.length).toBeGreaterThanOrEqual(1);
     // 寄件人的收藏裡沒有
     expect(json(await t.req('GET', '/collection', me)).stamps).toHaveLength(0);
-  });
-
-  it('撕毀：前端回報位置，信封與信紙裂成兩半，算簽收，可以移動碎片', async () => {
-    const { token, no } = await delivered();
-    await t.req('POST', `/r/${token}/enter`);
-    const r = json(await t.req('POST', `/r/${token}/tear`, undefined, { x: 0.05 }));
-    expect(r.recv.method).toBe('rip');
-    expect(r.recv.torn.x).toBe(0.2);
-    expect(r.recv.pieces).toHaveLength(4);
-    expect(r.letter).not.toBeNull();
-    expect(json(await t.req('GET', `/track/${no}`)).state).toBe('signed');
-    const p = json(await t.req('POST', `/r/${token}/pieces`, undefined, { pieces: [{ k: 'lL', x: 10, y: 20, rot: 3 }] }));
-    expect(p.recv.pieces.find((x: { k: string }) => x.k === 'lL')).toEqual({ k: 'lL', x: 10, y: 20, rot: 3 });
-    expect((await t.req('POST', `/r/${token}/tear`, undefined, { x: 2 })).statusCode).toBe(400);
   });
 
   it('送達後，寄件人看得到「送達時間怎麼算的」計算明細', async () => {
@@ -120,15 +90,11 @@ describe('開信流程', () => {
       return json(r).id as string;
     };
     const att = await up('attachment');
-    await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'walk', box: 'green' });
-    t.advance(10 * 60_000);
-    await t.req('POST', `/letters/${id}/trip/enter`, me);
+    await t.req('POST', `/letters/${id}/trip`, me);
     const stampId = await up('stamp');
     expect(json(await t.req('PATCH', `/letters/${id}/counter`, me, { stampAttachmentId: stampId })).stampAttachmentId).toBe(stampId);
     for (const [u, b] of [
       [`/letters/${id}/counter/confirm-address`],
-      [`/letters/${id}/counter/folds`, { edge: 'b', at: (1.414 * 2) / 3 }],
-      [`/letters/${id}/counter/folds`, { edge: 'b', at: 1.414 / 3 }],
       [`/letters/${id}/counter/insert`],
       [`/letters/${id}/counter/seal`],
       [`/letters/${id}/counter/stamp`, { x: 0.87, y: 0.24, r: 3 }],
@@ -148,12 +114,11 @@ describe('開信流程', () => {
     expect(st.rawPayload.equals(png)).toBe(true);
     expect(json(await t.req('GET', `/r/${token}/attachments/${att}`)).error.code).toBe('INVALID_STATE');
     await t.req('POST', `/r/${token}/enter`);
-    await t.req('POST', `/r/${token}/open`, undefined, { method: 'knife' });
-    await t.req('POST', `/r/${token}/pour`);
+    await t.req('POST', `/r/${token}/open`);
     expect((await t.req('GET', `/r/${token}/attachments/${att}`)).statusCode).toBe(200);
-    // 倒出來就列出附件，信紙還摺著
+    // 打開就列出附件，也看得到信
     const g = json(await t.req('GET', `/r/${token}`));
-    expect(g.letter).toBeNull();
+    expect(g.letter).not.toBeNull();
     expect(g.attachments.map((a: { id: string }) => a.id)).toEqual([att]);
     expect(g.attachments[0].url).toBe(`/r/${token}/attachments/${att}`);
   });

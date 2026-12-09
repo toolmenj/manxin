@@ -1,6 +1,6 @@
 /**
  * 「書桌上的那封信」：後端可以有好幾封 drafting 的信（例如拿出抽屜的信、空白的新信），
- * 前端照下面的順序挑一封：正在去郵局的 → 有寫東西的（最新的）→ 最新的空白信 → 都沒有就開一封新的。
+ * 前端照下面的順序挑一封：已經拿到郵局櫃台的 → 有寫東西的（最新的）→ 最新的空白信 → 都沒有就開一封新的。
  */
 import type { LetterDTO } from '@manxin/shared';
 import { api, attachmentUrl } from '../api/client.ts';

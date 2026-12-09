@@ -23,7 +23,7 @@ function itemDTO(ctx: Ctx, s: ShipmentRow): InboxItemDTO {
     sentAt: s.sentAt.getTime(),
     postcard: ((s.pkg as Pkg).env as EnvelopeKind) === 'card',
     signed: !!s.signedAt,
-    opened: !!(recv.opened || recv.torn || s.signedAt),
+    opened: !!(recv.opened || s.signedAt),
     link: linkOf(ctx, s),
   };
 }

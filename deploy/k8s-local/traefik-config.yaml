@@ -1,0 +1,12 @@
+# k3s 內建的 Traefik：只信任叢集內部（Cloudflare 通道的 Pod）帶來的 X-Forwarded-For，
+# 後端才看得到訪客真正的 IP（頻率限制用）。從本機 8080 埠直接進來的不在信任範圍內。
+# 這個檔不在 kustomization 裡（命名空間不同），要另外套用：kubectl apply -f deploy/k8s-local/traefik-config.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    additionalArguments:
+      - "--entryPoints.web.forwardedHeaders.trustedIPs=10.42.0.0/16"

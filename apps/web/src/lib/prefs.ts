@@ -15,7 +15,6 @@ export interface Prefs {
   twMode: TwMode;
   sound: boolean;
   pen: { pen: 'fountain' | 'ball' | 'pencil'; color: string };
-  postSel: { place: 'box' | 'po' | 'main'; mode: 'walk' | 'bike' | 'car'; box: 'green' | 'red' };
   /** 書桌上次照哪個年代擺空白信紙（換年代時，空白信紙跟著換八行箋／橫線） */
   deskEra?: Era;
 }
@@ -26,7 +25,6 @@ export const DEFAULT_PREFS: Prefs = {
   twMode: 'keys',
   sound: true,
   pen: { pen: 'fountain', color: '#1F2F4F' },
-  postSel: { place: 'box', mode: 'walk', box: 'green' },
 };
 
 const KEY = 'manxin.prefs.v1';
@@ -45,17 +43,18 @@ export function loadPrefs(): Prefs {
 export function sanitizePrefs(raw: unknown): Prefs {
   {
     // trayMirror（字盤的「看反字」）是舊版欄位，字盤移除後丟掉
-    const { trayMirror: _old, ...p } = (raw && typeof raw === 'object' ? raw : {}) as Partial<Prefs> & { trayMirror?: unknown };
+    // postSel（去郵局選的地點、交通方式）也是舊欄位，去郵局拿掉後丟掉
+    const { trayMirror: _old, postSel: _old2, ...p } = (raw && typeof raw === 'object' ? raw : {}) as Partial<Prefs> & { trayMirror?: unknown; postSel?: unknown };
     return {
       ...DEFAULT_PREFS,
       ...p,
       // 年代風格不能切換了（新網站只有一種風格）：以前選過別的年代也一律回到八〇年代
       era: DEFAULT_PREFS.era,
       deskEra: DEFAULT_PREFS.era,
-      desk: (['wood', 'white', 'school'] as const).includes(p.desk as DeskKind) ? (p.desk as DeskKind) : DEFAULT_PREFS.desk,
+      // 書桌不能自己選了（D-076）：以前選過白桌、課桌的也一律回到木桌
+      desk: DEFAULT_PREFS.desk,
       twMode: TW_MODES.includes(p.twMode as TwMode) ? (p.twMode as TwMode) : DEFAULT_PREFS.twMode,
       pen: { ...DEFAULT_PREFS.pen, ...(p.pen ?? {}) },
-      postSel: { ...DEFAULT_PREFS.postSel, ...(p.postSel ?? {}) },
     };
   }
 }
@@ -79,12 +78,6 @@ export const ERA_INFO: Record<Era, [string, string, string, string, string]> = {
   minguo: ['民國初年', '宣紙、朱印、八行箋直書', '#B03A2E', '#211A10', '#EADBB4'],
   doodle: ['手繪塗鴉', '暗褐石頭地、粗黑歪線', '#2A1E16', '#B3302A', '#EFE2C4'],
   map: ['藏寶圖', '木板牆、舊地圖、虛線路徑、咖啡漬', '#5C1F1C', '#A58374', '#E8E1BE'],
-};
-
-export const DESK_SW: Record<DeskKind, string> = {
-  wood: 'linear-gradient(#7A4C2C,#5E3920)',
-  white: 'linear-gradient(#F4F4F1,#E1E1DD)',
-  school: 'linear-gradient(#DDBE8C,#CDAA74)',
 };
 
 /* ---------- 收件人在這個瀏覽器開過的開信連結（收藏頁拿來重看信） ---------- */

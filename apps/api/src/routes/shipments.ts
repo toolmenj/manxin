@@ -15,7 +15,7 @@ export async function shipmentRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
 
   /** 公開查詢：信箱會遮掉 */
-  app.get<NoP>('/track/:no', { schema: { params: noParam }, preHandler: limit([{ name: 'track-ip', max: 60, windowMs: 10 * MIN, key: byIp }]) }, async (req) => {
+  app.get<NoP>('/track/:no', { schema: { params: noParam }, preHandler: limit([{ name: 'track-ip', max: ctx.cfg.ipLimit.trackPer10Min, windowMs: 10 * MIN, key: byIp }]) }, async (req) => {
     const no = req.params.no.toUpperCase();
     if (!isValidTrackNo(no)) fail(404, 'NOT_FOUND', '單號的檢查碼不對，請再確認一次');
     return publicTrack(ctx, no);

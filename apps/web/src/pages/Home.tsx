@@ -9,7 +9,6 @@ import { SheetThumb } from '../components/common.tsx';
 import { envFrontHTML, paintZones, type ViewPkg } from '../lib/art.ts';
 import { letterHas, loadCurrentLetter, ownSheet } from '../lib/letters.ts';
 import { viewSheet } from '../lib/paper.ts';
-import { DESK_SW, DESKS, type DeskKind } from '../lib/prefs.ts';
 import { useApp } from '../state/app.tsx';
 
 const BLANK: SheetDTO = { id: 'blank', kind: 'letter', style: 'lined', mode: 'type', font: 'typewriter', fontUrl: null, bgAttachmentId: null, bgTemplate: null, seq: 0, chars: [], strokes: [], scan: null, createdAt: 0 };
@@ -55,9 +54,6 @@ export function HomePage() {
       pmAt: app.now(),
       etxt: { from: { c: [], s: [] }, to: { c: [...'給 那個人'], s: [] } },
       efont: 'kai',
-      folds: [],
-      pack: null,
-      rot: false,
     };
     he.innerHTML = envFrontHTML(pk, { office: '如今也慢郵局', t: app.now() });
     he.classList.toggle('v', pk.env === 'chinese');
@@ -85,7 +81,7 @@ export function HomePage() {
             <br />
             如今也慢。
           </h1>
-          <p className="hero-p">有些話不敢當面說，也不想用訊息一下子丟出去。在這裡，你一個字一個字寫好，自己走去郵局寄，信會在路上走好幾天，收信的人要親手把它拆開。</p>
+          <p className="hero-p">有些話不敢當面說，也不想用訊息一下子丟出去。在這裡，你一個字一個字寫好，到郵局裝進信封、貼上郵票寄出去，信會在路上走好幾天，收信的人要親手把它打開。</p>
           <div className="hero-cta">
             <button type="button" className="btn primary big" onClick={() => nav(user ? '/desk' : '/login')}>
               {has ? '回書桌接著寫' : '開始寫信'}
@@ -110,8 +106,8 @@ export function HomePage() {
           </li>
           <li>
             <span className="fl-n">二</span>
-            <b>走去郵局</b>
-            <span>挑一間郵局或郵筒，用走的、騎車或開車。路程要真的等完，才進得了郵局。</span>
+            <b>到郵局寄</b>
+            <span>挑信封、貼郵票、蓋郵戳，寫好收件人，把信封投進郵筒。投進去就拿不回來。</span>
           </li>
           <li>
             <span className="fl-n">三</span>
@@ -120,8 +116,8 @@ export function HomePage() {
           </li>
           <li>
             <span className="fl-n">四</span>
-            <b>親手拆開</b>
-            <span>收信的人用開信刀或用手撕。拆得太粗魯，信會裂成兩半，只能自己拼回去。</span>
+            <b>親手打開</b>
+            <span>收信的人收下、打開信封。喜歡的郵票和火漆可以撬下來，跟信一起收進抽屜。</span>
           </li>
         </ol>
       </section>
@@ -143,22 +139,9 @@ export function HomePage() {
           <button type="button" className="panel now" onClick={() => nav('/tomb')}>
             <span className="label">字紙冢</span>
             <b>
-              {tomb.unsent} 封沒寄出的信、{tomb.sheets} 張廢紙。
+              {tomb.unsent} 封沒寄出的信、{tomb.sheets} 張舊信紙。
             </b>
           </button>
-        </div>
-      </section>
-      <section className="home-pick">
-        <h2 className="h2">換個樣子</h2>
-        <div className="pick-row">
-          <span className="label">書桌</span>
-          {(Object.entries(DESKS) as [DeskKind, (typeof DESKS)['wood']][]).map(([k, v]) => (
-            <button key={k} type="button" className="pick" data-desk={k} aria-pressed={prefs.desk === k} onClick={() => app.setPrefs({ desk: k })}>
-              <span className="sw" style={{ background: DESK_SW[k] }}></span>
-              <b>{v.label}</b>
-              <small>字紙冢是{v.tomb}</small>
-            </button>
-          ))}
         </div>
       </section>
     </div>

@@ -8,7 +8,7 @@
  *
  * 信紙裡面（字、文字塊、畫布）是命令式的 DOM：打字、畫線時不經過 React 重畫。
  */
-import { fitText, gridCursor, paperGrid, type Cell, type FontDTO, type LetterDTO, type SheetDTO, type Stroke } from '@manxin/shared';
+import { charWidth, fitText, gridCursor, paperGrid, type Cell, type FontDTO, type LetterDTO, type SheetDTO, type Stroke } from '@manxin/shared';
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { api, attachmentUrl, paperTemplateUrl } from '../api/client.ts';
@@ -21,16 +21,19 @@ import { uid } from '../lib/util.ts';
 import { useApp } from '../state/app.tsx';
 import { A, boxStyle, M, SCENE_H, SCENE_W, useViewport } from './art.ts';
 import { VolumeRows } from './Cover.tsx';
-import { emptyDraft, eraseStrokes, hasDraft, loadDraft, loadUi, saveDraft, saveUi, type Block, type DeskUi, type Draft, type Mode, type Strike, type Tool } from './draft.ts';
+import { emptyDraft, eraseStrokes, hasDraft, loadDraft, loadHeld, loadUi, saveDraft, saveHeld, saveUi, type Block, type DeskUi, type Draft, type Mode, type Strike, type Tool } from './draft.ts';
 import { LANGS, setLang, useLang } from './i18n.ts';
-import { caretRect, cellAt, cellRect, DOC_W, docH, drawStrokes, freeCell, layoutOf, mountReadonly, placed, renderChars, type Rect } from './ndPaper.ts';
+import { caretRect, cellAt, cellRect, DOC_W, docH, drawStrokes, freeCell, layoutOf, mountReadonly, placed, renderChars, type Rect, rowDrop } from './ndPaper.ts';
+import { sfx } from './audio.ts';
 import { Bubble, Scene, Sprite } from './Scene.tsx';
 import './desk.css';
 
 /** 信紙傾斜的角度（組員的圖是斜放的） */
-const TILT = -4.7;
+const TILT = -3.9;
 /** 信紙內容區在各種擺法下的寬度（原始座標）÷ 1200 ＝縮放倍率 */
-const ZOOM = { paper: (1775 * 0.9) / DOC_W, postcard: (1368 * 0.94) / DOC_W, paperFull: (2573 * 0.94) / DOC_W, postcardFull: (2436 * 0.94) / DOC_W };
+/** 明信片的信紙佔卡片寬的比例：讓打字範圍的右邊界對到組員圖上的分隔線（樣式在 desk.css 的 .nd-postcard .nd-paper-content） */
+const CARD_DOC = 0.8165;
+const ZOOM = { paper: (1775 * 0.9) / DOC_W, postcard: (1368 * CARD_DOC) / DOC_W, paperFull: (2573 * 0.94) / DOC_W, postcardFull: (2436 * CARD_DOC) / DOC_W };
 const ERASER_R = 19;
 const COLORS = ['#303b66', '#242424', '#8f3443', '#597a61', '#655487', '#9e6d3b', '#385b8a', '#6e6e72', '#be856c', '#91a8bb'];
 /** 新書桌的三種字型 → 後端的字型代號 */
@@ -78,6 +81,9 @@ export function NewDeskPage() {
   const [ui, setUiState] = useState<DeskUi>(loadUi);
   const [strike, setStrike] = useState(false);
   const [eraser, setEraser] = useState(false);
+  /** 筆蓋蓋回筆上了（按筆蓋結束書寫，人還留在書桌）；再拿筆就打開 */
+  const [capped, setCapped] = useState(false);
+  const finishStay = useRef(false);
   const [full, setFull] = useState(false);
   const [refOpen, setRefOpen] = useState(true);
   const [popup, setPopup] = useState<Popup | null>(null);
@@ -117,6 +123,20 @@ export function NewDeskPage() {
   const toPost = useCallback(() => nav(app.user ? '/post' : '/login?next=' + encodeURIComponent('/post')), [app.user, nav]);
 
   const setLetterRef = useRef<(l: LetterDTO) => void>(() => undefined);
+  /**
+   * 這張信紙在後端還是空白、也還沒帶去郵局：寫的東西先留在瀏覽器不送（D-073），所以隨時可以切回可編輯。
+   * 後端已經有內容（完成書寫過、帶回家的信）就照常一筆一筆送，只能落子無悔。
+   */
+  const syncHold = (letter: LetterDTO) => {
+    const w = writer.current;
+    if (!w || w.sheetId !== letter.sheet.id) return;
+    if (!letter.trip && !hasContent(letter.sheet)) {
+      if (w.isHeld) return;
+      w.hold('all');
+      const kept = loadHeld(letter.sheet.id);
+      if (kept.length && !w.pending) w.restore(kept);
+    } else if (w.isHeld && !w.pending) w.hold(false);
+  };
   const attach = useCallback(
     (letter: LetterDTO) => {
       void writer.current?.retire();
@@ -134,6 +154,9 @@ export function NewDeskPage() {
         onChange: (d, st) => {
           setSheet(d);
           setStatus(st);
+          // 落子無悔寫的也先留在這個瀏覽器（D-073）：每次有變動就存一次
+          const w = writer.current;
+          if (w?.isHeld === 'all' && w.sheetId === d.id && !saveHeld(d.id, w.heldItems())) nag(tRef.current('saveError'));
         },
         onError: (m) => app.toast(m),
         onSheetChanged: () =>
@@ -144,6 +167,7 @@ export function NewDeskPage() {
       });
       setL(letter);
       setSheet(letter.sheet);
+      syncHold(letter);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -153,6 +177,7 @@ export function NewDeskPage() {
     const w = writer.current;
     if (w && (w.sheetId !== letter.sheet.id || !w.pending)) w.reset(letter.sheet);
     else setSheet((s) => s ?? letter.sheet);
+    syncHold(letter);
   }, []);
   setLetterRef.current = setLetter;
 
@@ -205,10 +230,13 @@ export function NewDeskPage() {
 
   /* ---------- 目前的狀態 ---------- */
   const trip = L?.trip ?? null;
+  /** 紙上有東西（含還留在瀏覽器的）：不能換信紙 */
   const locked = sheet ? hasContent(sheet) : false;
+  const base = writer.current?.base;
+  /** 後端已經有內容（完成書寫過）：只能落子無悔，切不回可編輯 */
+  const serverLocked = !!sheet && !!base && base.id === sheet.id && hasContent(base);
   const tool = ui.tool;
-  // 後端的信紙有內容之後只能是落子無悔
-  const mode: Mode | null = !tool || trip ? null : locked ? 'permanent' : ui.mode;
+  const mode: Mode | null = !tool || trip ? null : serverLocked ? 'permanent' : ui.mode;
   const postcard = sheet?.kind === 'postcard';
   const H = docH(postcard ? 'postcard' : 'letter');
   const zoom = postcard ? (full ? ZOOM.postcardFull : ZOOM.postcard) : full ? ZOOM.paperFull : ZOOM.paper;
@@ -299,9 +327,13 @@ export function NewDeskPage() {
       n.setAttribute('aria-label', tRef.current('write'));
       n.readOnly = !(s.mode === 'editable' && s.tool === 'keyboard' && !s.strike);
       const right = Lo.x0 + Lo.g.units * Lo.uw;
+      // 打字時就長得跟寫定之後一樣：一個全形字剛好佔一格（字距補到格寬、字在格子正中間），橫線信紙的字一樣往下靠近底線
+      const ls = Math.max(0, 2 * Lo.uw - Lo.fs),
+        // 文字框裡的字天生比格子裡的字低一點（截圖量到約 0.36 個字高），扣掉才會跟寫定後同高
+        drop = Math.max(0, rowDrop(s.sheet!, Lo) - Lo.fs * 0.36);
       n.style.cssText = s.vertical
-        ? `left:0;top:${b.y}px;width:${b.x}px;height:${Math.max(Lo.fs * 2, Lo.y0 + Lo.g.units * Lo.uw - b.y)}px;line-height:${Lo.lh}px`
-        : `left:${b.x}px;top:${b.y}px;width:${Math.max(Lo.fs * 2, right - b.x)}px;line-height:${Lo.lh}px;height:${Lo.lh}px`;
+        ? `left:0;top:${b.y}px;width:${b.x}px;height:${Math.max(Lo.fs * 2, Lo.y0 + Lo.g.units * Lo.uw - b.y) + ls / 2 + 1}px;line-height:${Lo.lh}px;letter-spacing:${ls}px;padding-top:${ls / 2}px;box-sizing:border-box`
+        : `left:${b.x}px;top:${b.y}px;width:${Math.max(Lo.fs * 2, right - b.x) + ls / 2 + 1}px;line-height:${Lo.lh}px;height:${Lo.lh}px;letter-spacing:${ls}px;padding-left:${ls / 2}px;box-sizing:border-box;translate:0 ${drop}px`;
       n.style.fontSize = Lo.fs + 'px';
       const fit = () => {
         if (s.vertical) return;
@@ -338,7 +370,7 @@ export function NewDeskPage() {
       ime.style.top = r.y + 'px';
       if (compRef.current) {
         compRef.current.style.left = r.x + 'px';
-        compRef.current.style.top = r.y + 'px';
+        compRef.current.style.top = r.y + rowDrop(sheet) + 'px';
         compRef.current.style.fontSize = layoutOf(sheet).fs + 'px';
       }
     }
@@ -537,6 +569,7 @@ export function NewDeskPage() {
           l.pts = [a, s.vertical ? [a[0], y, 0.5] : [x, a[1], 0.5]];
         } else {
           l.pts.push(p);
+          if (l.type === 'pen') sfx('write');
           // 手寫：只補畫最後一段，不整張重畫
           if (l.type === 'pen' && ctx) drawStrokes(ctx, [{ pen: 'fountain', color: s.color, pts: l.pts.slice(-2).map(norm) }], s.H, false);
         }
@@ -694,15 +727,93 @@ export function NewDeskPage() {
     [ensureMode, nag],
   );
 
+  /**
+   * 切回可編輯（D-073）：落子無悔寫的、還留在瀏覽器的東西全部變回草稿——
+   * 字照格子的位置變成一行一塊的文字塊，劃線變回劃線，筆畫變回可以擦的筆畫。
+   */
+  const uncommit = useCallback(() => {
+    const w = writer.current,
+      sid = draftFor.current;
+    if (!w || !sid || w.isHeld !== 'all' || !w.pending || w.sheetId !== sid) return;
+    const d = w.display();
+    const Lo = layoutOf(d),
+      v = Lo.g.vertical;
+    const rows = new Map<number, { u: number; n: number; c: string; s: boolean }[]>();
+    for (const o of placed(d).chars) {
+      if (!o.p || o.c === '\n') continue;
+      const row = rows.get(o.p[0]) ?? [];
+      row.push({ u: o.p[1], n: charWidth(o.c, Lo.g), c: o.c, s: o.m.length > 0 });
+      rows.set(o.p[0], row);
+    }
+    const blocks: Block[] = [],
+      strikes: Strike[] = [];
+    for (const [r, cells] of [...rows].sort((a, b) => a[0] - b[0])) {
+      cells.sort((a, b) => a.u - b.u);
+      let cur: { u0: number; end: number; text: string } | null = null;
+      const flush = () => {
+        if (!cur || !cur.text.trim()) return;
+        const b = cellRect(Lo, r, cur.u0, 2);
+        blocks.push({ id: uid(), x: v ? b.x + b.w : b.x, y: b.y, text: cur.text });
+      };
+      for (const c of cells) {
+        if (!cur || c.u !== cur.end) {
+          flush();
+          cur = { u0: c.u, end: c.u, text: '' };
+        }
+        cur.text += c.c;
+        cur.end = c.u + c.n;
+        if (c.s) {
+          const k = cellRect(Lo, r, c.u, c.n);
+          strikes.push(v ? { x0: k.x + k.w / 2, y0: k.y + 1, x1: k.x + k.w / 2, y1: k.y + k.h - 1 } : { x0: k.x + 1, y0: k.y + k.h / 2, x1: k.x + k.w - 1, y1: k.y + k.h / 2 });
+        }
+      }
+      flush();
+    }
+    draft.current = { blocks: [...draft.current.blocks, ...blocks], strokes: [...draft.current.strokes, ...d.strokes], strikes: [...draft.current.strikes, ...strikes] };
+    w.restore([]);
+    persist();
+    repaint();
+  }, [persist]);
+
+  /** 完成書寫、謄寫之前：把留在瀏覽器的東西送進後端（先送字，再切成手寫送筆畫）。送完之後這張紙就不能再改 */
+  const releaseHeld = useCallback(async (): Promise<boolean> => {
+    const w = writer.current;
+    if (!w || !w.isHeld) return true;
+    const sid = w.sheetId,
+      items = w.heldItems();
+    committing.current = true;
+    try {
+      if (items.some((it) => it.op.kind !== 'stroke')) {
+        await ensureMode('type');
+        w.hold('ink');
+        if (!(await w.flush(30000))) return false;
+      }
+      if (items.some((it) => it.op.kind === 'stroke')) await ensureMode('hand');
+      w.hold(false);
+      if (!(await w.flush(30000))) return false;
+      saveHeld(sid, []);
+      return true;
+    } catch (e) {
+      app.toast((e as Error).message);
+      return false;
+    } finally {
+      committing.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ensureMode]);
+
   /* ---------- 動作 ---------- */
   const choose = async (nt: Tool, nm: Mode | null) => {
     if (trip || busy) return;
-    if (locked && nm === 'editable') return msg('modeLocked');
-    if (locked && !nm) nm = 'permanent';
+    if (serverLocked && nm === 'editable') return msg('modeLocked');
+    if (serverLocked && !nm) nm = 'permanent';
     setStrike(false);
     setEraser(false);
-    // 改成落子無悔：可編輯的草稿就此定稿
+    setCapped(false);
+    // 改成落子無悔：草稿照格子落到紙上（還留在瀏覽器，沒送後端），這個模式下不能刪、不能擦
     if (nm === 'permanent' && hasDraft(draft.current) && !(await commitDraft(nt))) return;
+    // 改回可編輯：剛才落子無悔寫的全部變回可以改的草稿
+    if (nm === 'editable') uncommit();
     setUi({ tool: nt, mode: nm });
   };
 
@@ -712,15 +823,26 @@ export function NewDeskPage() {
     closePopup();
     if (!(await commitDraft(tool))) return;
     setBusy(true);
-    const ok = await w.flush(30000);
+    const ok = (await releaseHeld()) && (await w.flush(30000));
     setBusy(false);
     if (!ok) return app.toast(t('retrying'));
+    // 按筆蓋：寫定之後蓋上筆蓋、留在書桌（要寄再按右邊的勾）；按勾：直接去郵局
+    if (finishStay.current) {
+      setEraser(false);
+      setStrike(false);
+      setCapped(true);
+      setUi({ tool: null, mode: null });
+      sfx('paper');
+      return;
+    }
     toPost();
   };
-  const finish = (el: HTMLElement) => {
+  const finish = (el: HTMLElement, stay = false) => {
     if (!L || !sheet || busy) return;
+    finishStay.current = stay;
     if (trip) return toPost();
-    if (!letterHas({ ...L, sheet }) && !hasDraft(draft.current)) return msg('emptySheet');
+    // 看的是「現在這張」有沒有寫：謄寫之後新的一張還空白時，桌邊的舊信紙不算（後端也是這樣判斷，不擋的話到郵局才會被退回來）
+    if (!hasContent(sheet) && !hasDraft(draft.current) && !L.attachments.length) return msg('emptySheet');
     if (hasDraft(draft.current)) setPopup({ kind: 'finish', anchor: el });
     else void doFinish();
   };
@@ -743,6 +865,7 @@ export function NewDeskPage() {
     const cur = sheet.style === 'bahang' ? 1 : sheet.style === 'grid' ? 2 : sheet.style === 'plain' ? 4 : sheet.style === 'lined' && padOn ? 3 : 0;
     const next = (cur + 1) % 5;
     setUi({ pad: next === 3 ? [...ui.pad.filter((x) => x !== sheet.id), sheet.id] : ui.pad.filter((x) => x !== sheet.id) });
+    sfx('paper');
     await patchSheet({ style: (['lined', 'bahang', 'grid', 'lined', 'plain'] as const)[next], bgAttachmentId: null, bgTemplate: null });
     repaint();
   };
@@ -750,6 +873,7 @@ export function NewDeskPage() {
     if (!sheet || trip || sheet.kind === kind) return;
     if (locked) return msg('paperLocked');
     setFull(false);
+    sfx('paper');
     await patchSheet(kind === 'postcard' && (sheet.style === 'grid' || sheet.style === 'bahang') ? { kind, style: 'lined' } : { kind });
     repaint();
   };
@@ -821,8 +945,13 @@ export function NewDeskPage() {
     if (!(await commitDraft(tool))) return;
     await w.flush();
     if (!hasContent(w.display())) return msg('emptySheet');
+    setBusy(true);
+    const sent = await releaseHeld();
+    setBusy(false);
+    if (!sent) return app.toast(t('retrying'));
     try {
       setLetter(await api.transcribe(L.id));
+      sfx('paper');
       setRefOpen(true);
       // 新的一張是空白的，又可以選可編輯
       setStrike(false);
@@ -877,10 +1006,13 @@ export function NewDeskPage() {
   const open = (kind: Exclude<Popup['kind'], 'msg'>) => (el: HTMLElement) => setPopup({ kind, anchor: el });
   const moreBtn = <Sprite name="更多" label={t('more')} onClick={open('more')} className={'nd-more' + (moreOutside ? '' : ' nd-more-in')} style={moreOutside ? boxStyle('更多') : undefined} />;
 
+  // 還沒選過鍵盤或筆（第一次進書桌）：鍵盤和兩支筆慢慢晃、發一點藍光，並說一句要先選哪個；選了就停
+  const pickFirst = !tool && !trip && !capped;
+
   return (
     <Scene className="nd-desk-scene">
       <div
-        className={'nd-desk' + (full ? ' nd-full' : '') + (busy ? ' nd-busy' : '')}
+        className={'nd-desk' + (full ? ' nd-full' : '') + (busy ? ' nd-busy' : '') + (pickFirst ? ' nd-pick-first' : '')}
         style={rootStyle}
         data-tool={tool ?? ''}
         data-mode={mode ?? ''}
@@ -890,11 +1022,12 @@ export function NewDeskPage() {
         onDrop={noClip(null)}
         onDragStart={noClip(null)}
         onContextMenu={noClip(null)}
+        onInput={() => sfx('type')}
         onCompositionStart={() => (composing.current = true)}
         onCompositionEnd={() => (composing.current = false)}
       >
         <Sprite name="2+-回到封面" label={t('back')} onClick={() => nav('/')} className="nd-home" style={boxStyle('2+-回到封面')} />
-        <nav className="nd-side-controls">
+        <nav className={'nd-side-controls' + (tool !== 'keyboard' ? ' nd-beside-pen' : '')}>
           <Sprite name="钩" label={t('finish')} onClick={finish} style={boxStyle('钩')} className="nd-finish" />
           <Sprite name="2+-语言" label={t('language')} onClick={open('language')} style={boxStyle('2+-语言')} />
           <Sprite name="2+-设置" label={t('settings')} onClick={open('settings')} style={boxStyle('2+-设置')} />
@@ -960,8 +1093,15 @@ export function NewDeskPage() {
             <Sprite name="手写-可编辑" label={t('editable')} guide={t('penEdit')} onClick={() => void choose('pen', 'editable')} className="nd-pen-edit" style={boxStyle('手写-可编辑')} selected={tool === 'pen' && mode === 'editable' && !eraser} />
             <Sprite name="手写-落子无悔" label={t('permanent')} guide={t('penLock')} onClick={() => void choose('pen', 'permanent')} className="nd-pen-lock" style={boxStyle('手写-落子无悔')} selected={tool === 'pen' && mode === 'permanent'} />
             {tool === 'pen' && mode === 'editable' && <Sprite name="橡皮" label={t('erase')} onClick={() => setEraser((v) => !v)} className="nd-eraser" style={boxStyle('橡皮')} selected={eraser} />}
-            {tool === 'pen' && <Sprite name="笔盖" label={t('finish')} onClick={finish} className="nd-pen-cap" style={boxStyle('笔盖')} />}
+            {tool === 'pen' && <Sprite name="笔盖" label={t('finish')} onClick={(el) => finish(el, true)} className="nd-pen-cap" style={boxStyle('笔盖')} />}
+            {/* 蓋回鋼筆上的筆蓋：位置是照鋼筆的圖（筆尖在左上、筆身往右下斜約 10 度）擺的；點一下再拿起筆 */}
+            {capped && tool !== 'pen' && <Sprite name="笔盖" label={t('handwriting')} onClick={() => void choose('pen', mode ?? 'editable')} className="nd-pen-cap nd-capped" style={{ ...boxStyle('笔盖'), left: 2408, top: 712 }} />}
           </>
+        )}
+        {pickFirst && (
+          <p className="nd-first-hint" role="status">
+            {t('pickTool')}
+          </p>
         )}
         <Sprite name="附件" label={t('attach')} onClick={open('attach')} className="nd-attachment" style={boxStyle('附件')}>
           {L.attachments.length > 0 && <span className="nd-count">{L.attachments.length}</span>}

@@ -2,7 +2,7 @@
  * 信封、郵票、郵戳、櫃台小物的畫法（移植自原型 stampArt／pmArt／postmark／envFrontHTML／envBackHTML…）。
  * 回傳 HTML 字串（內容都經過 esc），由元件 innerHTML 掛上去，跟原型一模一樣。
  */
-import type { EnvelopeKind, EnvelopeText, Fold, Pack, Pos, PostmarkId, ReturnPostmark, StampId, Stroke } from '@manxin/shared';
+import type { EnvelopeKind, EnvelopeText, Pos, PostmarkId, ReturnPostmark, StampId, Stroke } from '@manxin/shared';
 import { fontCSS, PENS } from './paper.ts';
 import { roc } from './time.ts';
 import { $, $$, esc, rng, uid } from './util.ts';
@@ -41,9 +41,6 @@ export interface ViewPkg {
   pmAt: number | null;
   etxt: { from: EnvelopeText; to: EnvelopeText };
   efont?: string;
-  folds: Fold[];
-  pack: Pack | null;
-  rot: boolean;
 }
 
 export function stampArt(id: StampId | string, src?: string | null): string {
@@ -130,7 +127,6 @@ export interface FrontOpts {
   office?: string;
   t?: number;
   stampTaken?: boolean;
-  stampFiber?: boolean;
 }
 
 export function envFrontHTML(pk: ViewPkg, o: FrontOpts = {}): string {
@@ -147,7 +143,7 @@ export function envFrontHTML(pk: ViewPkg, o: FrontOpts = {}): string {
     return `<div class="ez ez-${k}${vert ? ' vert' : ''}${o.active === k ? ' on' : ''}" data-z="${k}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"><span class="ez-t" style="font-family:${ff}"></span><canvas class="ez-c"></canvas>${o.live ? `<span class="ez-lbl">${k === 'to' ? '收件人' : '寄件人'}</span>` : ''}</div>`;
   };
   const st = pk.stampPos
-    ? `<div class="ev-stamp" style="left:${pk.stampPos.x * 100}%;top:${pk.stampPos.y * 100}%;transform:translate(-50%,-50%) rotate(${pk.stampPos.r}deg)">${o.stampTaken ? `<span class="ghost-stp${o.stampFiber ? ' fib' : ''}"></span>` : stampArt(pk.stamp, pk.stampSrc)}</div>`
+    ? `<div class="ev-stamp" style="left:${pk.stampPos.x * 100}%;top:${pk.stampPos.y * 100}%;transform:translate(-50%,-50%) rotate(${pk.stampPos.r}deg)">${o.stampTaken ? '<span class="ghost-stp"></span>' : stampArt(pk.stamp, pk.stampSrc)}</div>`
     : '';
   const pm = pk.pmPos
     ? `<div class="ev-pm" style="left:${pk.pmPos.x * 100}%;top:${pk.pmPos.y * 100}%;transform:translate(-50%,-50%) rotate(${pk.pmPos.r}deg)">${pmArt(pk.pm, pk.pmSrc, o.office || '', pk.pmAt || o.t || Date.now())}</div>`
@@ -159,10 +155,6 @@ export function envFrontHTML(pk: ViewPkg, o: FrontOpts = {}): string {
 export interface BackOpts {
   opened?: boolean;
   waxTaken?: boolean;
-  waxFiber?: boolean;
-  rough?: boolean;
-  cutPath?: string;
-  method?: string | null;
 }
 
 export function envBackHTML(pk: ViewPkg, r: BackOpts, era: Era): string {
@@ -175,10 +167,10 @@ export function envBackHTML(pk: ViewPkg, r: BackOpts, era: Era): string {
     E.cl !== 'wax'
       ? ''
       : r.waxTaken
-        ? `<div class="eb-waxmark${r.waxFiber ? ' fib' : ''}"></div>`
+        ? '<div class="eb-waxmark"></div>'
         : `<div class="eb-wax" title="按住不放可以撬下來">${era === 'minguo' ? '緘' : '慢'}</div>`;
   const skin = pk.env === 'custom' && pk.skin ? `background-image:url(${esc(pk.skin)})` : '';
-  return `<div class="envb ev-${pk.env}" style="aspect-ratio:${E.ar};${skin}"><div class="eb-sides"></div>${fl}${wax}${r.rough ? '<div class="eb-rough"></div>' : ''}<svg class="eb-trace" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${esc(r.cutPath || '')}" fill="none" stroke="rgba(50,32,14,.75)" stroke-width="${r.method === 'tear' ? 1.6 : 0.9}" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div>`;
+  return `<div class="envb ev-${pk.env}" style="aspect-ratio:${E.ar};${skin}"><div class="eb-sides"></div>${fl}${wax}</div>`;
 }
 
 export function zDraw(c: CanvasRenderingContext2D, s: Stroke, w: number): void {
@@ -220,39 +212,4 @@ export function paintZones(root: ParentNode | null, pk: Pick<ViewPkg, 'etxt'>): 
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     d.s.forEach((s) => zDraw(c, s, w));
   });
-}
-
-/* ---------- 畚箕、掃把、垃圾桶：八〇年代是塑膠和鐵皮，民國初年是竹編 ---------- */
-export function panSVG(era: Era): string {
-  const mg = era === 'minguo',
-    id = 'bw' + uid(),
-    body = mg ? `url(#${id})` : '#C8423A',
-    edge = mg ? '#7A5A26' : '#9E2F28';
-  return `<svg viewBox="0 0 180 112" aria-hidden="true">${mg ? `<defs><pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-12)"><rect width="8" height="8" fill="#C9A15A"/><path d="M0 4H8" stroke="#8A6A2E" stroke-width="1.6"/><path d="M4 0V4M0 4V8M8 4V8" stroke="#A9843F" stroke-width="1"/></pattern></defs>` : ''}
-  <ellipse cx="100" cy="110" rx="80" ry="4" fill="rgba(0,0,0,.35)"/>
-  <path d="M34 34 L6 2" stroke="${mg ? '#B88B45' : edge}" stroke-width="${mg ? 7 : 9}" stroke-linecap="round"/>${mg ? '<path d="M22 19l5-4M14 9l5-4" stroke="#7A5A26" stroke-width="2"/>' : ''}
-  <path d="M24 24 Q22 100 30 106 L176 110 L176 104 Q100 70 30 24Z" fill="${body}" stroke="${edge}" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M30 24 Q100 70 176 104" stroke="${mg ? '#E9CF8E' : 'rgba(255,255,255,.4)'}" stroke-width="${mg ? 3 : 2}" fill="none"/>
-  ${mg ? '' : '<path d="M60 54v38M90 70v28M120 84v18M150 96v10" stroke="rgba(0,0,0,.16)" stroke-width="2"/>'}</svg>`;
-}
-
-export function broomSVG(era: Era): string {
-  if (era === 'minguo') {
-    let tw = '';
-    for (let i = 0; i < 22; i++) {
-      const x = 6 + i * 4.1;
-      tw += `<path d="M50 152 Q${(50 + (x - 50) * 0.45).toFixed(0)} 200 ${x.toFixed(0)} 258" stroke="${i % 3 ? '#8C6A36' : '#B08A4C'}" stroke-width="1.6" fill="none"/>`;
-    }
-    return `<svg viewBox="0 0 100 260" aria-hidden="true"><rect x="47" y="0" width="6" height="160" rx="3" fill="#C49A55"/><path d="M47 40h6M47 85h6M47 128h6" stroke="#8A6A2E" stroke-width="1.5"/>${tw}<rect x="42" y="146" width="16" height="10" rx="2" fill="#7A2E22"/></svg>`;
-  }
-  let br = '';
-  for (let i = 0; i < 14; i++) br += `<path d="M${(32 + i * 2.8).toFixed(1)} 186 L${(13 + i * 5.6).toFixed(1)} 258" stroke="#B8862A" stroke-width="1"/>`;
-  return `<svg viewBox="0 0 100 260" aria-hidden="true"><rect x="47" y="0" width="6" height="174" rx="3" fill="#3A6E9E"/><rect x="45" y="0" width="10" height="14" rx="3" fill="#C8423A"/><path d="M30 186 L10 258 L90 258 L70 186Z" fill="#E2B13C"/>${br}<rect x="28" y="170" width="44" height="18" rx="4" fill="#C8423A"/></svg>`;
-}
-
-export function binHTML(era: Era): string {
-  const id = 'bb' + uid();
-  if (era === 'minguo')
-    return `<svg viewBox="0 0 104 132" aria-hidden="true"><defs><pattern id="${id}" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#B8904C"/><path d="M0 5H10" stroke="#7A5A26" stroke-width="2"/><path d="M5 0V5M0 5V10M10 5V10" stroke="#9C7838" stroke-width="1.2"/></pattern></defs><ellipse cx="52" cy="130" rx="46" ry="4" fill="rgba(0,0,0,.35)"/><path d="M8 14 L96 14 L88 128 Q52 134 16 128Z" fill="url(#${id})" stroke="#6A4A1C" stroke-width="2"/><rect x="5" y="8" width="94" height="10" rx="4" fill="#8A6A2E"/><rect x="34" y="62" width="36" height="24" fill="#EAD9AE" stroke="#6A4A1C"/><text x="52" y="79" text-anchor="middle" font-size="13" fill="#4A2E10" style="font-family:var(--display)">字紙</text></svg>`;
-  return `<svg viewBox="0 0 104 132" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="#7E8784"/><stop offset=".35" stop-color="#D6DBD8"/><stop offset=".7" stop-color="#9AA3A0"/><stop offset="1" stop-color="#6A726F"/></linearGradient></defs><ellipse cx="52" cy="130" rx="46" ry="4" fill="rgba(0,0,0,.35)"/><path d="M10 14 L94 14 L88 126 Q52 132 16 126Z" fill="url(#${id})"/><path d="M12 40H92M14 90H90" stroke="rgba(0,0,0,.18)" stroke-width="2"/><rect x="40" y="120" width="24" height="8" rx="2" fill="#3C4240"/></svg><div class="tr-lid"><svg viewBox="0 0 112 18" aria-hidden="true"><path d="M2 16 Q4 4 56 3 Q108 4 110 16Z" fill="#B9C0BD" stroke="#5E6663"/><rect x="48" y="0" width="16" height="5" rx="2" fill="#3C4240"/></svg></div>`;
 }

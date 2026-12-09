@@ -26,14 +26,14 @@ packages/shared 共用型別
 - Letter：信件（狀態：drafting / shelved / traveling / sent）
 - Sheet：信紙（kind、style、mode、font、chars[{c, marks[]}]、strokes[]、scan）
 - Attachment、DiscardedSheet（state: crumple/fold/keep）
-- Trip：前往郵局（place、mode、startAt、arriveAt）— **抵達時間由伺服器判定**
+- Trip：信拿到郵局櫃台的這一趟（box、startAt；D-076 之後不用選地點、不用等，place／mode／arriveAt 只是留下來的欄位）
 - Shipment：寄出的信（trackingNo、plan、events、signedAt、emailEdits、returnedAt）
 
 ## 關鍵原則
 1. **落子無悔要在伺服器端成立**：書寫內容只接受「追加字元」「追加標記」「追加筆畫」三種操作，API 沒有修改與刪除。
 2. 時間引擎是純函式：`plan(shipment, calendar, weather) → events`，原型裡的 `plan()` 可直接移植。
-3. 前往郵局的倒數以伺服器時間為準，避免改本機時間作弊。
-4. 收件人用開信連結開信，開信或撕毀即簽收。每次投遞一個連結，改信箱或退信後失效。
+3. （D-076 之後沒有前往郵局的倒數了。）
+4. 收件人用開信連結開信，開信即簽收。每次投遞一個連結，改信箱或退信後失效。
 5. 資料庫層也擋：觸發器讓書寫紀錄不能 UPDATE、不能單獨 DELETE，信寄出後不能再追加。
 
 API 細節見 [api.md](api.md)。

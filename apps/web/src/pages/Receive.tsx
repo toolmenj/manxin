@@ -1,9 +1,9 @@
 /**
- * 收信：用開信連結進來（/r/:token）。翻面、開信刀／手撕／易撕帶、偏離 1.5 秒撕毀、碎片拖曳與旋轉自己拼、
- * 撬郵票與火漆、倒出來、攤開（摺痕都在）、收進收藏。
- * 每一步都送到後端（毛邊、紙纖維由伺服器擲骰）；撕毀的判定（D-013 暫定）在前端依軌跡判斷後回報位置。
+ * 收信：用開信連結進來（/r/:token）。收下 → 打開信封（就看得到信和附件，開信即簽收）→ 收進抽屜。
+ * 想收藏的話，可以按住郵票或火漆把它撬下來。
+ * D-076：開信刀／手撕／易撕帶、倒出來、攤開、毛邊、紙纖維、撕毀與拼回都拿掉了。
  */
-import type { Piece, ReceiveDTO } from '@manxin/shared';
+import type { ReceiveDTO } from '@manxin/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api, isApiError, type ReportReason, recvAttachmentUrl } from '../api/client.ts';
@@ -13,8 +13,8 @@ import { ENVS, envBackHTML, envFrontHTML, paintZones, slowSkin, type ViewPkg } f
 import { anim, INOUT, RM } from '../lib/motion.ts';
 import { loadFont, mountSheet, viewSheet, type ViewSheet } from '../lib/paper.ts';
 import { arriveLetter, openMouth } from '../lib/scenes.ts';
-import { DESKS, rememberToken } from '../lib/prefs.ts';
-import { $, $$, el, hash, jit, rng, spaced } from '../lib/util.ts';
+import { rememberToken } from '../lib/prefs.ts';
+import { $, hash, spaced } from '../lib/util.ts';
 import { useApp } from '../state/app.tsx';
 import { InboxList } from './Inbox.tsx';
 
@@ -34,105 +34,15 @@ export function recvPkg(dto: ReceiveDTO, token: string): ViewPkg {
     etxt: p.etxt,
     // D-028：信封上的字跟信紙同一個字型；自訂字型用開信連結載入（舊資料沒有 efont 就用文楷）
     efont: loadFont(p.efont || 'kai', p.efontUrl),
-    folds: p.folds,
-    pack: p.pack,
-    rot: p.rot,
   };
 }
 
 export const recvSheet = (dto: ReceiveDTO, token: string): ViewSheet | null => (dto.letter ? viewSheet(dto.letter.sheet, (id) => recvAttachmentUrl(token, id)) : null);
 
-/** 攤開的信：信紙加上摺痕 */
-export function mountLetter(host: HTMLElement, sheet: ViewSheet, folds: ReceiveDTO['pkg']['folds'], W: number, env?: { toName?: string; toEmail?: string; toAddr?: string }): void {
+/** 從信封拿出來的信。手繪版疊上組員畫的折痕底圖當裝飾（直的信紙、橫的信紙各一張） */
+export function mountLetter(host: HTMLElement, sheet: ViewSheet, W: number, env?: { toName?: string; toEmail?: string; toAddr?: string }): void {
   mountSheet(host, sheet, W, env);
-  // 手繪版：摺過的信攤開後，疊上組員畫的折痕底圖（直的信紙、橫的信紙各一張）
-  if (slowSkin() && folds?.length) host.insertAdjacentHTML('beforeend', `<i class="crease-art${host.offsetWidth > host.offsetHeight ? ' wide' : ''}"></i>`);
-  (folds || []).forEach((f) => {
-    const at = Math.max(0, f.at) * W;
-    host.insertAdjacentHTML('beforeend', f.a === 'h' ? `<i class="crease-h" style="top:${at}px"></i>` : `<i class="crease-v" style="left:${at}px"></i>`);
-  });
-}
-
-function tearPoly(seed: string, x: number, left: boolean): string {
-  const g = rng(seed),
-    P: string[] = [];
-  for (let i = 0; i <= 14; i++) P.push(`${(x * 100 + (g() - 0.5) * 7).toFixed(1)}% ${((i / 14) * 100).toFixed(1)}%`);
-  return left ? `polygon(0% 0%,${P.join(',')},0% 100%)` : `polygon(${P.join(',')},100% 100%,100% 0%)`;
-}
-
-/** 撕成兩半的信封與信紙：拖動碎片自己拼，右上角的圓鈕可以轉方向（readOnly：收藏裡只看） */
-export function renderPieces(box: HTMLElement, dto: ReceiveDTO, token: string, era: 'minguo' | '80s' | 'doodle' | 'map', onMove?: (p: Piece) => void): void {
-  const r = dto.recv,
-    pk = recvPkg(dto, token),
-    sheet = recvSheet(dto, token);
-  if (!r.torn || !r.pieces) return;
-  const ro = !onMove;
-  const W = Math.min(300, (box.clientWidth || 600) * 0.5);
-  box.innerHTML = '';
-  r.pieces.forEach((p0, i) => {
-    const p = { ...p0 };
-    const d = el('div', 'piece'),
-      inner = el('div', 'pc-in'),
-      isEnv = p.k[0] === 'e',
-      left = p.k[1] === 'L';
-    d.append(inner);
-    if (!ro) d.insertAdjacentHTML('beforeend', '<span class="knob" title="轉方向"></span>');
-    box.append(d);
-    if (isEnv) {
-      inner.style.width = W + 'px';
-      inner.innerHTML = envBackHTML(pk, { opened: true }, era);
-    } else if (sheet) mountSheet(inner, sheet, W, {});
-    inner.style.clipPath = tearPoly(r.torn!.seed + (isEnv ? 'e' : 'l'), r.torn!.x, left);
-    const place = () => {
-      d.style.transform = `translate(-50%,-50%) translate(${p.x}px,${p.y}px) rotate(${p.rot}deg)`;
-    };
-    place();
-    d.style.zIndex = isEnv ? '1' : '2';
-    if (ro) return;
-    d.onpointerdown = (e) => {
-      if ((e.target as HTMLElement).classList.contains('knob')) return;
-      e.preventDefault();
-      d.setPointerCapture?.(e.pointerId);
-      const sx = e.clientX - p.x,
-        sy = e.clientY - p.y;
-      d.style.zIndex = String(10 + i);
-      const mv = (ev: PointerEvent) => {
-        p.x = ev.clientX - sx;
-        p.y = ev.clientY - sy;
-        place();
-      };
-      const upf = () => {
-        d.removeEventListener('pointermove', mv);
-        d.removeEventListener('pointerup', upf);
-        onMove!({ ...p });
-      };
-      d.addEventListener('pointermove', mv);
-      d.addEventListener('pointerup', upf);
-    };
-    const kn = $('.knob', d)!;
-    kn.onpointerdown = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      kn.setPointerCapture?.(e.pointerId);
-      const b = d.getBoundingClientRect(),
-        cx = b.left + b.width / 2,
-        cy = b.top + b.height / 2,
-        a0 = Math.atan2(e.clientY - cy, e.clientX - cx),
-        r0 = p.rot;
-      const mv = (ev: PointerEvent) => {
-        p.rot = r0 + ((Math.atan2(ev.clientY - cy, ev.clientX - cx) - a0) * 180) / Math.PI;
-        place();
-      };
-      const upf = () => {
-        kn.removeEventListener('pointermove', mv);
-        kn.removeEventListener('pointerup', upf);
-        onMove!({ ...p });
-      };
-      kn.addEventListener('pointermove', mv);
-      kn.addEventListener('pointerup', upf);
-    };
-  });
-  if (!ro && !RM) $$('.piece', box).forEach((d, i) => void anim(d, [{ opacity: 0 }, { opacity: 1 }], { d: 500, delay: i * 90 }));
+  if (slowSkin()) host.insertAdjacentHTML('beforeend', `<i class="crease-art${host.offsetWidth > host.offsetHeight ? ' wide' : ''}"></i>`);
 }
 
 export function ReceivePage() {
@@ -154,17 +64,12 @@ function ReceiveView({ token }: { token: string }) {
   const [dto, setDto] = useState<ReceiveDTO | null>(null);
   const [err, setErr] = useState<{ code: string; msg: string } | null>(null);
   const [side, setSide] = useState<'front' | 'back'>('front');
-  const [tool, setTool] = useState<'knife' | 'tear'>('knife');
+  const [busy, setBusy] = useState(false);
   const [avail, setAvail] = useState(600);
   const wrapRef = useRef<HTMLDivElement>(null);
   const envRef = useRef<HTMLDivElement>(null);
   const outRef = useRef<HTMLDivElement>(null);
-  const piecesRef = useRef<HTMLDivElement>(null);
-  const dtoRef = useRef(dto);
-  dtoRef.current = dto;
-  const pieceSave = useRef<ReturnType<typeof setTimeout> | null>(null);
   const arrived = useRef(false);
-  const pendingPieces = useRef<Map<string, Piece>>(new Map());
 
   const fail = useCallback(
     (e: unknown) => {
@@ -212,12 +117,12 @@ function ReceiveView({ token }: { token: string }) {
   const front = dto?.letter?.frontAttachmentId ? recvAttachmentUrl(token, dto.letter.frontAttachmentId) : null;
 
   /* ---------- 信封（正面或背面） ---------- */
-  const envKey = dto ? JSON.stringify([dto.recv, side, tool, W, prefs.era, !!sheet]) : '';
+  const envKey = dto ? JSON.stringify([dto.recv, side, W, prefs.era, !!sheet]) : '';
   useLayoutEffect(() => {
     const host = envRef.current;
-    if (!host || !dto || !pk || !r || r.torn) return;
+    if (!host || !dto || !pk || !r) return;
     if (pc || side === 'front') {
-      host.innerHTML = envFrontHTML(pk, { office: dto.office, t: dto.sentAt, stampTaken: r.stampTaken, stampFiber: r.stampFiber });
+      host.innerHTML = envFrontHTML(pk, { office: dto.office, t: dto.sentAt, stampTaken: r.stampTaken });
       if (pc && sheet) {
         const card = $('.ev-card', host);
         if (card) mountSheet(card, sheet, W, {});
@@ -227,7 +132,6 @@ function ReceiveView({ token }: { token: string }) {
       if (st && !r.stampTaken) holdToPry(st, 950, () => void pryStamp(st));
     } else {
       host.innerHTML = envBackHTML(pk, r, prefs.era);
-      if (!r.opened) bindOpen($('.envb', host)!);
       const wx = $('.eb-wax', host);
       if (wx && !r.waxTaken && !r.opened) holdToPry(wx, 1000, () => void pryWax(wx));
     }
@@ -239,64 +143,29 @@ function ReceiveView({ token }: { token: string }) {
     // 收下（entered）之後信封才出現在桌上
     if (!dto || !dto.recv.entered || arrived.current) return;
     arrived.current = true;
-    if (dto.recv.opened || dto.recv.torn) return;
+    if (dto.recv.opened) return;
     const h = envRef.current;
     if (h) void arriveLetter(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dto ? (dto.recv.entered ? 2 : 1) : 0]);
 
-  /* ---------- 倒出來的東西、攤開的信 ---------- */
-  const outKey = dto ? JSON.stringify([r?.poured, r?.unfolded, dto.attachments?.length, !!sheet, avail]) : '';
+  /* ---------- 打開之後：信和附件 ---------- */
+  const outKey = dto ? JSON.stringify([r?.opened, dto.attachments?.length, !!sheet, avail]) : '';
   useLayoutEffect(() => {
     const out = outRef.current;
-    if (!out || !dto || !r || pc || r.torn) return;
-    if (!r.poured) {
+    if (!out || !dto || !r || pc) return;
+    if (!r.opened || !sheet) {
       out.innerHTML = '';
       return;
     }
-    if (!r.unfolded) {
-      const P = dto.pkg.pack ?? { x0: 0, y0: 0, x1: 1, y1: 1.414 },
-        sc = 150,
-        w = (P.x1 - P.x0) * sc,
-        h = (P.y1 - P.y0) * sc;
-      out.innerHTML =
-        `<div class="rv-item rv-pack" style="width:${dto.pkg.rot ? h : w}px;height:${dto.pkg.rot ? w : h}px" role="button" tabindex="0" aria-label="攤開信紙"></div>` +
-        (dto.attachments ?? []).map((a) => `<img class="rv-item catt" src="/api${a.url}" alt="附件照片">`).join('');
-      const p = $('.rv-pack', out)!;
-      p.onclick = () => void unfold();
-      p.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          void unfold();
-        }
-      };
-    } else if (sheet) {
-      out.innerHTML =
-        '<div class="rv-letter" id="rvLetter"></div>' +
-        ((dto.attachments ?? []).length
-          ? `<div class="atts">${dto.attachments!.map((a) => `<div class="att" style="--r:${(hash(a.id) % 9) - 4}deg"><span class="clip"></span><img src="/api${a.url}" alt="附件照片"></div>`).join('')}</div>`
-          : '');
-      mountLetter($('#rvLetter', out)!, sheet, dto.pkg.folds, Math.min(520, avail));
-    }
+    out.innerHTML =
+      '<div class="rv-letter" id="rvLetter"></div>' +
+      ((dto.attachments ?? []).length
+        ? `<div class="atts">${dto.attachments!.map((a) => `<div class="att" style="--r:${(hash(a.id) % 9) - 4}deg"><span class="clip"></span><img src="/api${a.url}" alt="附件照片"></div>`).join('')}</div>`
+        : '');
+    mountLetter($('#rvLetter', out)!, sheet, Math.min(520, avail));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outKey]);
-
-  /* ---------- 撕破的碎片 ---------- */
-  const piecesKey = dto?.recv.torn ? JSON.stringify([dto.recv.torn, !!sheet, prefs.era]) : '';
-  useLayoutEffect(() => {
-    const box = piecesRef.current;
-    if (!box || !dto || !dto.recv.torn) return;
-    renderPieces(box, dto, token, prefs.era, (p) => {
-      pendingPieces.current.set(p.k, p);
-      if (pieceSave.current) clearTimeout(pieceSave.current);
-      pieceSave.current = setTimeout(() => {
-        const ps = [...pendingPieces.current.values()];
-        pendingPieces.current.clear();
-        api.recvPieces(token, ps).catch(fail);
-      }, 300);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [piecesKey]);
 
   /** 按住慢慢撬：郵票、火漆 */
   function holdToPry(elm: HTMLElement, ms: number, onDone: () => void) {
@@ -329,7 +198,7 @@ function ReceiveView({ token }: { token: string }) {
       await anim(st, [{ opacity: 1, translate: '3px -5px' }, { opacity: 0, translate: '30px -70px', rotate: '25deg' }], { d: 750, e: 'ease-in' });
       setDto(d);
       void app.refreshCounts();
-      toast(d.recv.stampFiber ? '郵票撬下來了，背面黏著一點信封的紙纖維。' : '郵票撬下來了。');
+      toast('郵票撬下來了，收進抽屜了。');
     } catch (e) {
       fail(e);
     }
@@ -340,123 +209,10 @@ function ReceiveView({ token }: { token: string }) {
       await anim(wx, [{ opacity: 1 }, { opacity: 0, translate: '0 -60px', rotate: '40deg', scale: '1.1' }], { d: 700, e: 'ease-in' });
       setDto(d);
       void app.refreshCounts();
-      toast(d.recv.waxFiber ? '火漆撬下來了，背面帶走了一些信封的紙纖維。' : '火漆撬下來了。');
+      toast('火漆撬下來了，收進抽屜了。');
     } catch (e) {
       fail(e);
     }
-  }
-
-  /** 開信：沿著正確的位置劃過去。偏太多又停在那裡 1.5 秒，信就撕壞了 */
-  function bindOpen(ev: HTMLElement) {
-    const d0 = dtoRef.current;
-    if (!d0) return;
-    const env = d0.pkg.env,
-      En = ENVS[env] || ENVS.kraft;
-    const band = En.cl === 'strip' ? 0.105 : env === 'chinese' ? 0.04 : 0.06,
-      tol = 0.13,
-      far = 0.27,
-      N = 40,
-      cov = new Array<number>(N).fill(0),
-      pts: [number, number][] = [];
-    let on = false,
-      t0: number | null = null,
-      timer: ReturnType<typeof setTimeout> | null = null,
-      done = false;
-    const path = $<SVGPathElement>('.eb-trace path', ev)!;
-    const pathD = () => {
-      if (tool === 'knife') {
-        let d = '',
-          i = 0;
-        while (i < N) {
-          if (cov[i]) {
-            let j = i;
-            while (j + 1 < N && cov[j + 1]) j++;
-            d += `M${((i * 100) / N).toFixed(1)} ${(band * 100).toFixed(1)} L${(((j + 1) * 100) / N).toFixed(1)} ${(band * 100).toFixed(1)} `;
-            i = j + 1;
-          } else i++;
-        }
-        return d;
-      }
-      const p = [...pts].sort((a, b) => a[0] - b[0]);
-      return p.length ? 'M' + p.map((q) => `${(q[0] * 100).toFixed(1)} ${(q[1] * 100).toFixed(1)}`).join(' L') : '';
-    };
-    const calm = () => {
-      t0 = null;
-      if (timer) clearTimeout(timer);
-      ev.classList.remove('strain');
-    };
-    const finish = async () => {
-      if (done) return;
-      done = true;
-      on = false;
-      calm();
-      try {
-        const d = await api.recvOpen(token, tool, pathD());
-        // 已經送出、伺服器說開了；這裡只是收尾的表現：易撕帶掀走／封口掀起來
-        await openMouth(ev);
-        setDto(d);
-        void app.refreshCounts();
-        toast(d.recv.rough ? '撕開了。封口撕下半層紙，留下毛毛的邊。' : tool === 'knife' ? '劃開了。' : En.cl === 'strip' ? '易撕帶拉開了。' : '撕開了。');
-      } catch (e) {
-        done = false;
-        fail(e);
-      }
-    };
-    const tearApart = async (x: number) => {
-      if (done) return;
-      done = true;
-      on = false;
-      calm();
-      try {
-        const req = api.recvTear(token, Math.min(0.8, Math.max(0.2, x)));
-        if (!RM) await anim(ev, [{ translate: '0 0', rotate: '0deg' }, { translate: '-6px 2px', rotate: '-2deg' }, { translate: '8px -2px', rotate: '2deg' }, { translate: '0 0', rotate: '0deg' }], { d: 260 });
-        const d = await req;
-        setDto(d);
-        void app.refreshCounts();
-        toast('撕壞了。信封和信紙都裂成兩半。');
-      } catch (e) {
-        done = false;
-        fail(e);
-      }
-    };
-    const step = (e: PointerEvent) => {
-      const b = ev.getBoundingClientRect(),
-        x = (e.clientX - b.left) / b.width,
-        y = (e.clientY - b.top) / b.height,
-        dev = Math.abs(y - band);
-      if (dev <= tol && x >= 0 && x <= 1) {
-        const i = Math.min(N - 1, Math.floor(x * N));
-        if (!cov[i]) {
-          cov[i] = 1;
-          pts.push([x, band + (tool === 'tear' ? jit(0.025) : 0)]);
-        }
-        path.setAttribute('d', pathD());
-        calm();
-      } else if (dev > far) {
-        if (!t0) {
-          t0 = performance.now();
-          ev.classList.add('strain');
-          timer = setTimeout(() => {
-            if (on) void tearApart(x);
-          }, 1500);
-        }
-      } else calm();
-      if (cov.reduce((a, v) => a + v, 0) >= N * 0.85) void finish();
-    };
-    ev.onpointerdown = (e) => {
-      if (dtoRef.current?.recv.opened || (e.target as HTMLElement).closest('.eb-wax')) return;
-      e.preventDefault();
-      ev.setPointerCapture?.(e.pointerId);
-      on = true;
-      step(e);
-    };
-    ev.onpointermove = (e) => {
-      if (on) step(e);
-    };
-    ev.onpointerup = ev.onpointercancel = () => {
-      on = false;
-      calm();
-    };
   }
 
   const flip = async () => {
@@ -466,51 +222,24 @@ function ReceiveView({ token }: { token: string }) {
     requestAnimationFrame(() => void anim(envRef.current, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 460, e: 'cubic-bezier(.1,.5,.3,1)' }));
   };
 
-  const pour = async () => {
-    const h = envRef.current;
+  /** 打開信封：送到後端（開信即簽收），封口掀開，信紙慢慢出現 */
+  const open = async () => {
+    if (busy) return;
+    setBusy(true);
     try {
-      const req = api.recvPour(token);
-      if (h) await anim(h, [{ rotate: '0deg', translate: '0 0' }, { rotate: '-16deg', translate: '0 -10px', offset: 0.5 }, { rotate: '-24deg', translate: '0 -14px' }], { d: 950, e: INOUT });
-      setDto(await req);
-      requestAnimationFrame(() =>
-        $$('#rvOut .rv-item').forEach((it, i) =>
-          void anim(
-            it,
-            [
-              { translate: '-60px -130px', rotate: '-30deg', opacity: 0 },
-              { translate: '0 6px', rotate: `${jit(6).toFixed(1)}deg`, opacity: 1, offset: 0.75 },
-              { translate: '0 0', rotate: '0deg', opacity: 1 },
-            ],
-            { d: 950, delay: i * 180, e: 'cubic-bezier(.3,.7,.3,1)' },
-          ),
-        ),
-      );
-    } catch (e) {
-      fail(e);
-    }
-  };
-
-  const unfold = async () => {
-    try {
-      const d = await api.recvUnfold(token);
+      const d = await api.recvOpen(token);
+      const back = $('.envb', envRef.current ?? undefined);
+      if (back) await openMouth(back);
       setDto(d);
+      void app.refreshCounts();
       requestAnimationFrame(() => {
         const t = $('#rvLetter');
-        if (!t || RM) return;
-        const P = d.pkg.pack ?? { x0: 0, y0: 0, x1: 1, y1: 1.414 },
-          Wl = t.clientWidth,
-          Hl = t.clientHeight;
-        void anim(
-          t,
-          [
-            { clipPath: `inset(${Math.max(0, P.y0 * Wl)}px ${Math.max(0, (1 - P.x1) * Wl)}px ${Math.max(0, Hl - P.y1 * Wl)}px ${Math.max(0, P.x0 * Wl)}px)` },
-            { clipPath: 'inset(0px 0px 0px 0px)' },
-          ],
-          { d: 1700, e: INOUT },
-        );
+        if (t && !RM) void anim(t, [{ opacity: 0, translate: '0 -24px' }, { opacity: 1, translate: '0 0' }], { d: 1200, e: INOUT });
       });
     } catch (e) {
       fail(e);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -519,7 +248,7 @@ function ReceiveView({ token }: { token: string }) {
       const d = await api.recvCollect(token);
       setDto(d);
       void app.refreshCounts();
-      toast(`收進${DESKS[prefs.desk].coll}了。`);
+      toast('收進抽屜了。');
     } catch (e) {
       fail(e);
     }
@@ -568,91 +297,47 @@ function ReceiveView({ token }: { token: string }) {
   }
 
   const T: React.ReactNode[] = [];
-  if (pc) {
+  const stampHint = pk.stampPos && !r.stampTaken && (pc || side === 'front') && (
+    <span key="h" className="hint">
+      想收藏郵票：按住郵票不放，慢慢撬起來。
+    </span>
+  );
+  if (pc)
     T.push(
-      <button
-        key="card"
-        type="button"
-        className="btn"
-        id="rvCard"
-        onClick={() => sheet && openModal({ content: <FlipCard front={front} sheet={sheet} env={{}} /> })}
-      >
+      <button key="card" type="button" className="btn" id="rvCard" onClick={() => sheet && openModal({ content: <FlipCard front={front} sheet={sheet} env={{}} /> })}>
         翻過來看正面
       </button>,
     );
-    if (pk.stampPos && !r.stampTaken)
+  else {
+    if (!r.opened)
       T.push(
-        <span key="h" className="hint">
-          想收藏郵票：按住郵票不放，慢慢撬起來。
-        </span>,
-      );
-  } else if (r.torn)
-    T.push(
-      <span key="h" className="hint">
-        信撕成兩半了。拖動碎片自己拼起來，右上角的圓鈕可以轉方向。
-      </span>,
-    );
-  else if (!r.opened) {
-    if (side === 'front') {
-      T.push(
-        <button key="f" type="button" className="btn" id="rvFlip" onClick={() => void flip()}>
-          翻到背面
+        <button key="o" type="button" className="btn primary" id="rvOpen" disabled={busy} onClick={() => void open()}>
+          打開信封
         </button>,
       );
-      if (pk.stampPos && !r.stampTaken)
-        T.push(
-          <span key="h" className="hint">
-            想收藏郵票：按住郵票不放，慢慢撬起來。
-          </span>,
-        );
-    } else {
-      T.push(
-        <button key="f" type="button" className="btn" id="rvFlip" onClick={() => void flip()}>
-          翻到正面
-        </button>,
-        <div key="tool" className="seg" id="rvTool">
-          <button type="button" data-v="knife" aria-pressed={tool === 'knife'} onClick={() => setTool('knife')}>
-            開信刀
-          </button>
-          <button type="button" data-v="tear" aria-pressed={tool === 'tear'} onClick={() => setTool('tear')}>
-            {E.cl === 'strip' ? '拉易撕帶' : '用手撕'}
-          </button>
-        </div>,
-      );
-      if (E.cl === 'wax' && !r.waxTaken)
-        T.push(
-          <span key="w" className="hint">
-            火漆可以不管它；想收藏，就按住火漆不放把它撬下來。
-          </span>,
-        );
-      T.push(
-        <span key="h" className="hint">
-          {E.cl === 'strip' ? '沿著紅色易撕帶，從一頭拉到另一頭。' : '沿著信封最上緣，從一頭劃到另一頭。'}
-        </span>,
-      );
-    }
-  } else if (!r.poured)
     T.push(
-      <button key="p" type="button" className="btn primary" id="rvPour" onClick={() => void pour()}>
-        倒出來
+      <button key="f" type="button" className="btn" id="rvFlip" onClick={() => void flip()}>
+        {side === 'front' ? '翻到背面' : '翻到正面'}
       </button>,
     );
-  else if (!r.unfolded)
-    T.push(
-      <span key="h" className="hint">
-        點一下摺起來的信紙，把它攤開。
-      </span>,
-    );
-  if (r.unfolded && !r.collected)
+    if (side === 'back' && E.cl === 'wax' && !r.waxTaken && !r.opened)
+      T.push(
+        <span key="w" className="hint">
+          火漆可以不管它；想收藏，就按住火漆不放把它撬下來（要在打開信封之前）。
+        </span>,
+      );
+  }
+  if (stampHint) T.push(stampHint);
+  if (r.opened && !r.collected)
     T.push(
       <button key="k" type="button" className="btn primary" id="rvKeep" onClick={() => void collect()}>
-        收進收藏
+        收進抽屜
       </button>,
     );
   else if (r.collected)
     T.push(
       <span key="c" className="hint">
-        收好了，放在「收藏」的{DESKS[prefs.desk].coll}裡。
+        收好了，放在抽屜裡。
       </span>,
     );
 
@@ -664,16 +349,10 @@ function ReceiveView({ token }: { token: string }) {
         </span>
         <span className="hint">{spaced(dto.no)}</span>
       </div>
-      {r.torn ? (
-        <div className="rv-pieces" id="rvPieces" ref={piecesRef}></div>
-      ) : (
-        <>
-          <div className="rv-envwrap" style={{ width: W }}>
-            <div id="rvEnv" ref={envRef}></div>
-          </div>
-          <div className="rv-out" id="rvOut" ref={outRef}></div>
-        </>
-      )}
+      <div className="rv-envwrap" style={{ width: W }}>
+        <div id="rvEnv" ref={envRef}></div>
+      </div>
+      <div className="rv-out" id="rvOut" ref={outRef}></div>
       <div className="rv-tools">{T}</div>
       <TroubleBox token={token} fromName={dto.fromName} />
     </div>

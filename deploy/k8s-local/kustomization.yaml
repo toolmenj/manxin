@@ -1,0 +1,41 @@
+# 慢信：本機單機叢集（k3d）用的設定，疊在 ../k8s 上面。
+# 跟正式設定的差別：映像檔直接匯入叢集（不用倉庫）、入口用 k3s 內建的 Traefik、
+# HTTPS 與網域交給 Cloudflare 通道、API 開兩份、先不裝 pgAdmin 與每日備份。
+# 部署：
+#   1. docker build -t manxin:<標籤> . && k3d image import manxin:<標籤> -c manxin
+#   2. 把下面 newTag 改成同一個標籤；config.env 的 APP_URL 改成通道網址
+#   3. kubectl apply -f ../k8s/namespace.yaml && kubectl apply -f ../k8s/secret.yaml
+#   4. kubectl apply -k deploy/k8s-local
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: manxin
+resources:
+  - ../k8s
+  - tunnel.yaml
+images:
+  - name: REGISTRY/manxin
+    newName: manxin
+    newTag: "k3d-1209j"
+patches:
+  - path: config.yaml
+  - target: { kind: Deployment, name: manxin-api }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 2 }
+  - target: { kind: Ingress, name: manxin }
+    patch: |-
+      - { op: replace, path: /spec/ingressClassName, value: traefik }
+      - { op: remove, path: /spec/tls }
+      - { op: remove, path: /spec/rules/0/host }
+      - { op: remove, path: /metadata/annotations }
+  - target: { name: manxin-pgadmin }
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: any
+      metadata: { name: manxin-pgadmin }
+  - target: { name: manxin-postgres-backup }
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: any
+      metadata: { name: manxin-postgres-backup }

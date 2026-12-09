@@ -3,6 +3,8 @@
  * 所有 class 都以 nd- 開頭、規則都寫在 .nd 底下，不會影響舊頁面，也不受舊頁面的同名 class 影響。
  * 畫面固定用 2717 × 1698 的原始座標排版，再整個等比縮放（見 art.ts）。
  */
+/* 畫面上 1 個原始座標單位有多長（整個畫面等比縮放到放得下）。不在縮放畫面裡的圖示（彈窗的叉、一般頁面的回封面）也用它算大小，各頁才會一樣大 */
+:root{--nd-u:min(calc(100vw / 2717),calc(100dvh / 1698))}
 .nd{position:fixed;inset:0;z-index:5;overflow:hidden;isolation:isolate;background:#fff;color:#292f48;font-family:'Songti SC','Songti TC',SimSun,'Noto Serif TC','Yu Mincho',serif;font-weight:700;line-height:1.5;-webkit-tap-highlight-color:transparent}
 .nd *,.nd *::before,.nd *::after{box-sizing:border-box}
 .nd button,.nd input,.nd textarea,.nd select{font:inherit;color:inherit}
@@ -45,7 +47,7 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 .nd-bubble::before,.nd-bubble::after{content:'';position:absolute;inset:-18px;pointer-events:none;border:18px solid transparent;z-index:-1}
 .nd-bubble::before{border-image:url('/newart/大气泡中间.png') 34 fill stretch}
 .nd-bubble::after{border-image:url('/newart/大气泡四角.png') 34 34 40 34 fill stretch}
-.nd-bubble>.nd-object.nd-bubble-close{position:absolute;right:-6px;top:-6px;width:18px;height:18px;z-index:4}
+.nd-bubble>.nd-object.nd-bubble-close{position:absolute;right:-6px;top:-6px;width:max(18px,calc(var(--nd-u) * 49));height:auto;aspect-ratio:49/47;z-index:4}
 .nd-bubble-content{max-height:70dvh;overflow:auto;scrollbar-width:thin}
 .nd-bubble p{margin:6px 0 14px;white-space:pre-line}
 .nd-bubble .nd-object{position:relative;width:38px;height:38px;flex-shrink:0}
@@ -76,9 +78,9 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 .nd-drawer-env{display:block;width:100%;height:100%;padding:0;transition:transform .5s cubic-bezier(.2,.7,.2,1),filter .5s}
 .nd-drawer-env img{display:block;width:100%;height:100%;pointer-events:none}
 .nd-drawer-env:hover,.nd-drawer-env:focus-visible,.nd-drawer-env.nd-selected{transform:translateY(-26px) rotate(-1.2deg);filter:drop-shadow(0 22px 14px #26365430)}
-.nd-drawer-panel{position:relative;flex:none;align-self:flex-start;margin-top:max(14px,5vh);max-height:86dvh;overflow:auto;scrollbar-width:thin;padding:16px 18px 18px;background:#fff;border:9px solid transparent;border-image:url('/newart/窗口.png') 44 fill stretch;font-size:17px;z-index:3}
+.nd-drawer-panel{position:relative;flex:none;align-self:flex-start;margin-top:max(14px,5vh);max-height:86dvh;overflow:auto;scrollbar-width:thin;padding:16px 18px 18px;background:url('/newart/窗口垫底.png') center/100% 100% no-repeat;border:9px solid transparent;border-image:url('/newart/窗口.png') 44 fill stretch;font-size:17px;z-index:3}
 .nd-drawer-panel p{margin:6px 0 12px;white-space:pre-line}
-.nd-drawer-panel>.nd-object.nd-drawer-close{position:absolute;right:0;top:0;width:26px;height:26px}
+.nd-drawer-panel>.nd-object.nd-drawer-close{position:absolute;right:0;top:0;width:max(18px,calc(var(--nd-u) * 49));height:auto;aspect-ratio:49/47}
 @media(max-aspect-ratio:11/10){.nd-drawer-scene{flex-direction:column;justify-content:flex-start;padding-top:8px}.nd-drawer-panel{align-self:center;margin-top:0;max-height:44dvh;width:min(340px,92vw)}}
 .nd-drawer .nd-drawer-view{margin:4px 0 12px;display:flex;justify-content:center}
 .nd-drawer .nd-note{font-size:14px;font-weight:400;color:#555b78}
@@ -93,5 +95,5 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 .nd-guide span{background:url('/newart/鼠标气泡-中.png') center/100% 32px;padding:6px 3px;font-size:14px;line-height:20px;color:#333}
 
 @media(max-width:600px){.nd-bubble{font-size:16px;padding:9px 8px 14px;border-width:16px}.nd-bubble::before,.nd-bubble::after{inset:-16px;border-width:16px}}
-@media(pointer:coarse){.nd-cursor{display:none!important}.nd.nd-custom,.nd.nd-custom *{cursor:auto!important}.nd-bubble>.nd-object.nd-bubble-close{width:30px;height:30px;right:-10px;top:-10px}.nd-cover-accessory{display:none}}
+@media(pointer:coarse){.nd-cursor{display:none!important}.nd.nd-custom,.nd.nd-custom *{cursor:auto!important}.nd-bubble>.nd-object.nd-bubble-close{width:max(30px,calc(var(--nd-u) * 49));right:-10px;top:-10px}.nd-cover-accessory{display:none}}
 @media(prefers-reduced-motion:reduce){.nd *{transition:none!important}}

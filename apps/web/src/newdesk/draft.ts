@@ -1,9 +1,10 @@
 /**
- * 「可編輯」模式的草稿（D-052）：只存在這個瀏覽器，按「結束書寫」或改成「落子無悔」時才一次寫進後端。
+ * 「可編輯」模式的草稿（D-052）：只存在這個瀏覽器。改成「落子無悔」時落到紙上（還是留在瀏覽器，見下面的 D-073），按「結束書寫」或謄寫時才一次寫進後端。
  * 後端的信紙只能追加、不能刪改，所以還能改的內容不能先放上去。
  * 另外記住書桌上的工具、模式、墨色（只是這台瀏覽器的偏好）。
  */
 import type { Stroke } from '@manxin/shared';
+import type { HeldItem } from '../lib/sheetWriter.ts';
 
 /** 一塊文字：x、y 是左上角（直書是右上角）在信紙上的位置，px（信紙寬 1200） */
 export interface Block {
@@ -48,6 +49,32 @@ export function saveDraft(sheetId: string, d: Draft): boolean {
   try {
     if (hasDraft(d)) localStorage.setItem(dkey(sheetId), JSON.stringify(d));
     else localStorage.removeItem(dkey(sheetId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/*
+ * 落子無悔寫的東西（D-073）：也先留在這個瀏覽器，按「完成書寫」或謄寫時才送後端。
+ * 存的是還沒送出的操作（打字、移動打字頭、塗改、筆畫），重新開頁面時放回寫入佇列。
+ */
+const hkey = (sheetId: string) => 'nd-held:' + sheetId;
+
+export function loadHeld(sheetId: string): HeldItem[] {
+  try {
+    const a = JSON.parse(localStorage.getItem(hkey(sheetId)) || '[]') as unknown;
+    return Array.isArray(a) ? (a as HeldItem[]).filter((it) => it && typeof it.id === 'string' && !!it.op) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 回傳 false＝瀏覽器存不下 */
+export function saveHeld(sheetId: string, items: HeldItem[]): boolean {
+  try {
+    if (items.length) localStorage.setItem(hkey(sheetId), JSON.stringify(items));
+    else localStorage.removeItem(hkey(sheetId));
     return true;
   } catch {
     return false;

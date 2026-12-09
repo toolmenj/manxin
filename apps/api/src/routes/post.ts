@@ -1,12 +1,9 @@
-/** 前往郵局、櫃台、投郵筒 */
-import { MODES, PLACES, tripMin } from '@manxin/engine';
+/** 郵局櫃台、投郵筒 */
 import type { FastifyInstance } from 'fastify';
 import { requireMember, user } from '../app.ts';
 import {
   appendEnvelope,
   confirmAddress,
-  enterPostOffice,
-  fold,
   getCounter,
   getTrip,
   goHome,
@@ -15,11 +12,12 @@ import {
   placePostmark,
   placeStamp,
   seal,
+  setBox,
   startTrip,
   type CounterPatch,
 } from '../services/counter.ts';
 import { postLetter } from '../services/shipments.ts';
-import { bool, enm, num, obj, posSchema, str, strokeSchema, uuidParam } from './schemas.ts';
+import { enm, obj, posSchema, str, strokeSchema, uuidParam } from './schemas.ts';
 
 type IdP = { Params: { id: string } };
 const uuidOrNull = { type: ['string', 'null'], pattern: '^[0-9a-fA-F-]{36}$' };
@@ -27,27 +25,22 @@ const uuidOrNull = { type: ['string', 'null'], pattern: '^[0-9a-fA-F-]{36}$' };
 export async function postRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
 
-  /** 附近的郵局與前往方式（公開） */
-  app.get('/places', async () => ({
-    places: PLACES.map((p) => ({ ...p, minutes: Object.fromEntries(Object.keys(MODES).map((m) => [m, tripMin(p, m as never)])) })),
-    modes: MODES,
-  }));
-
   await app.register(async (r) => {
     r.addHook('preHandler', requireMember);
 
-    r.post<IdP & { Body: { place: string; mode: 'walk' | 'bike' | 'car'; box: 'green' | 'red' } }>(
+    /** 把信拿到郵局櫃台：不用選地點、不用等（D-076） */
+    r.post<IdP & { Body?: { box?: 'green' | 'red' } }>(
       '/letters/:id/trip',
-      {
-        schema: {
-          params: uuidParam(),
-          body: obj({ place: enm(...PLACES.map((p) => p.id)), mode: enm('walk', 'bike', 'car'), box: enm('green', 'red') }, ['place', 'mode', 'box']),
-        },
-      },
-      async (req, reply) => reply.status(201).send(await startTrip(ctx, user(req).id, req.params.id, req.body)),
+      { schema: { params: uuidParam(), body: { ...obj({ box: enm('green', 'red') }), nullable: true } } },
+      async (req, reply) => reply.status(201).send(await startTrip(ctx, user(req).id, req.params.id, req.body ?? {})),
     );
     r.get<IdP>('/letters/:id/trip', { schema: { params: uuidParam() } }, async (req) => ({ trip: await getTrip(ctx, user(req).id, req.params.id) }));
-    r.post<IdP>('/letters/:id/trip/enter', { schema: { params: uuidParam() } }, async (req) => enterPostOffice(ctx, user(req).id, req.params.id));
+    /** 換郵筒（綠色普通／紅色限時） */
+    r.post<IdP & { Body: { box: 'green' | 'red' } }>(
+      '/letters/:id/trip/box',
+      { schema: { params: uuidParam(), body: obj({ box: enm('green', 'red') }, ['box']) } },
+      async (req) => setBox(ctx, user(req).id, req.params.id, req.body.box),
+    );
     r.post<IdP>('/letters/:id/trip/home', { schema: { params: uuidParam() } }, async (req, reply) => {
       await goHome(ctx, user(req).id, req.params.id);
       return reply.status(204).send();
@@ -68,7 +61,6 @@ export async function postRoutes(app: FastifyInstance) {
             stampAttachmentId: uuidOrNull,
             pm: enm('date', 'wave'),
             pmAttachmentId: uuidOrNull,
-            rot: bool,
             emode: enm('type', 'hand'),
           }),
         },
@@ -89,12 +81,6 @@ export async function postRoutes(app: FastifyInstance) {
         },
       },
       async (req, reply) => reply.status(201).send(await appendEnvelope(ctx, user(req).id, req.params.id, req.body)),
-    );
-
-    r.post<IdP & { Body: { edge: 't' | 'b' | 'l' | 'r'; at: number; opId?: string } }>(
-      '/letters/:id/counter/folds',
-      { schema: { params: uuidParam(), body: obj({ edge: enm('t', 'b', 'l', 'r'), at: num(), opId: str({ pattern: '^[0-9a-fA-F-]{36}$' }) }, ['edge', 'at']) } },
-      async (req, reply) => reply.status(201).send(await fold(ctx, user(req).id, req.params.id, req.body.edge, req.body.at, req.body.opId)),
     );
 
     r.post<IdP>('/letters/:id/counter/insert', { schema: { params: uuidParam() } }, async (req) => insertLetter(ctx, user(req).id, req.params.id));

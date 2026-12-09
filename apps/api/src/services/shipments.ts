@@ -6,7 +6,7 @@ import {
   canEditEmail,
   domain,
   parsePlace,
-  placeById,
+  POST_OFFICE,
   plan,
   rerouteDeliverAt,
   returnPostmark,
@@ -35,6 +35,17 @@ export type ShipmentRow = typeof shipments.$inferSelect;
 
 /** 寄出時存下來的信封快照（收件人看到的樣子） */
 export type Pkg = Omit<CounterDTO, 'letterId' | 'missing' | 'envLocked' | 'addrOk' | 'emode'> & { efont: string };
+
+/**
+ * D-075（展示用）：把整段運送行程等比例壓進 secs 秒。物流事件的順序、站名、延遲原因都照原本算出來的，
+ * 只有時間被壓縮；secs = 0 就不動（真的要走幾天）。
+ */
+function squeeze(P: Plan, sentAt: number, secs: number): Plan {
+  const span = P.deliver - sentAt;
+  if (!secs || span <= 0) return P;
+  const at = (t: number) => Math.round(sentAt + ((t - sentAt) * secs * 1000) / span);
+  return { ...P, start: at(P.start), raw: at(P.raw), deliver: at(P.deliver), events: P.events.map((e) => ({ ...e, t: at(e.t) })) };
+}
 
 export async function editsOf(db: Db, shipmentId: string) {
   return db.select().from(emailEdits).where(eq(emailEdits.shipmentId, shipmentId)).orderBy(asc(emailEdits.seq));
@@ -73,7 +84,7 @@ export async function postLetter(ctx: Ctx, userId: string, letterId: string): Pr
     const env = { ...EMPTY_ENV, ...(L.env as Partial<EnvAddress>), fromEmail: u.email };
     const now = ctx.clock.now();
     await assertCanSend(tx, u, env.toEmail, now, ctx.cfg.sendLimit);
-    const office = placeById(trip.place)?.name ?? trip.place;
+    const office = POST_OFFICE;
     const sh = await currentSheet(tx, L.id);
     const { letterId: _l, missing: _m, envLocked: _e, addrOk: _a, emode: _em, ...rest } = dto;
     const pkg: Pkg = { ...rest, efont: sh.font };
@@ -81,7 +92,7 @@ export async function postLetter(ctx: Ctx, userId: string, letterId: string): Pr
     // 單號撞號（同時寄出、雜湊剛好一樣）就換一個再試；用 savepoint，失敗不會讓整個交易作廢（review 低）
     for (let i = 0; !row; i++) {
       const no = trackNo(i === 0 ? L.id + now : `${L.id}${now}#${i}`);
-      const P = plan({ no, sentAt: now, office, box: trip.box as 'green' | 'red', env }, { calendar: ctx.calendar, weather, courier });
+      const P = squeeze(plan({ no, sentAt: now, office, box: trip.box as 'green' | 'red', env }, { calendar: ctx.calendar, weather, courier }), now, ctx.cfg.deliverySeconds);
       try {
         row = await tx.transaction(async (sp) => {
           const [r] = await sp

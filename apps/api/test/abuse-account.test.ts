@@ -249,16 +249,9 @@ describe('字型、上傳、櫃台與其他', () => {
     expect(json(r).error.details.reason).toBe('TOO_MANY_FILES');
   });
 
-  it('櫃台防重送：同一個 opId 寫信封、摺信都只算一次', async () => {
-    const id = await draft(t, me, '摺一次就好');
-    await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'walk', box: 'green' });
-    t.advance(10 * 60_000);
-    await t.req('POST', `/letters/${id}/trip/enter`, me);
-    const opId = crypto.randomUUID();
-    const f1 = json(await t.req('POST', `/letters/${id}/counter/folds`, me, { edge: 'b', at: (1.414 * 2) / 3, opId }));
-    const f2 = json(await t.req('POST', `/letters/${id}/counter/folds`, me, { edge: 'b', at: (1.414 * 2) / 3, opId }));
-    expect(f1.folds).toHaveLength(1);
-    expect(f2.folds).toHaveLength(1);
+  it('櫃台防重送：同一個 opId 寫信封只算一次', async () => {
+    const id = await draft(t, me, '寫一次就好');
+    await t.req('POST', `/letters/${id}/trip`, me);
     const e = crypto.randomUUID();
     await t.req('POST', `/letters/${id}/counter/envelope-text`, me, { zone: 'to', text: '小雯', opId: e });
     const again = json(await t.req('POST', `/letters/${id}/counter/envelope-text`, me, { zone: 'to', text: '小雯', opId: e }));

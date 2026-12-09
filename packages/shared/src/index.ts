@@ -5,14 +5,9 @@ import type {
   Cell,
   CharCell,
   EnvelopeKind,
-  Fold,
-  FoldEdge,
   MailboxColor,
   MarkTool,
   MissingCode,
-  Pack,
-  Piece,
-  PlaceId,
   PlanEvent,
   Pos,
   PostmarkId,
@@ -23,7 +18,6 @@ import type {
   ShipState,
   StampId,
   Stroke,
-  TravelMode,
   WriteMode,
 } from '@manxin/engine';
 
@@ -31,14 +25,9 @@ export type {
   Cell,
   CharCell,
   EnvelopeKind,
-  Fold,
-  FoldEdge,
   MailboxColor,
   MarkTool,
   MissingCode,
-  Pack,
-  Piece,
-  PlaceId,
   PlanEvent,
   Pos,
   PostmarkId,
@@ -49,7 +38,6 @@ export type {
   ShipState,
   StampId,
   Stroke,
-  TravelMode,
   WriteMode,
 };
 
@@ -143,6 +131,7 @@ export interface UserDTO {
 /* ---------- 書桌 ---------- */
 
 export type LetterStatus = 'drafting' | 'shelved' | 'sent';
+/** 舊信紙收進抽屜時的樣子。D-076 之後一律是 keep（完好）；crumple／fold 只有舊資料才有 */
 export type DiscardState = 'crumple' | 'fold' | 'keep';
 
 export interface EnvAddress {
@@ -247,16 +236,10 @@ export interface TombDTO {
 export interface TripDTO {
   id: string;
   letterId: string;
-  place: PlaceId;
+  /** 郵局的名字（櫃台標題、郵戳上的字） */
   placeName: string;
-  mode: TravelMode;
   box: MailboxColor;
   startAt: number;
-  arriveAt: number;
-  enteredAt: number | null;
-  /** 伺服器現在時間（方便前端倒數） */
-  serverNow: number;
-  arrived: boolean;
 }
 
 export interface EnvelopeText {
@@ -276,9 +259,6 @@ export interface CounterDTO {
   stampPos: Pos | null;
   pmPos: Pos | null;
   pmAt: number | null;
-  folds: Fold[];
-  pack: Pack | null;
-  rot: boolean;
   inserted: boolean;
   sealed: boolean;
   addrOk: boolean;
@@ -354,9 +334,9 @@ export interface ReceiveDTO {
     efontUrl: string | null;
   };
   recv: RecvState;
-  /** 攤開（或撕破）之後才有內容 */
+  /** 打開之後才有內容 */
   letter: { sheet: SheetDTO; attachments: AttachmentDTO[]; frontAttachmentId: string | null } | null;
-  /** 倒出來之後就看得到附件（信紙還摺著也一樣） */
+  /** 打開之後才看得到附件 */
   attachments: AttachmentDTO[] | null;
 }
 
@@ -381,9 +361,9 @@ export interface InboxDTO {
 }
 
 export interface CollectionDTO {
-  letters: { no: string; fromName: string; at: number; torn: boolean }[];
-  stamps: { no: string; stamp: StampId; stampAttachmentId: string | null; fiber: boolean; fromName: string; at: number }[];
-  waxes: { no: string; fiber: boolean; fromName: string; at: number }[];
+  letters: { no: string; fromName: string; at: number }[];
+  stamps: { no: string; stamp: StampId; stampAttachmentId: string | null; fromName: string; at: number }[];
+  waxes: { no: string; fromName: string; at: number }[];
 }
 
 /* ---------- 書寫操作（只有追加） ---------- */
@@ -428,8 +408,4 @@ export interface AppendStrokeBody extends AppendMeta {
 /** 移動打字頭到 [行, 半格]（只能停在可寫區域裡的空格） */
 export interface AppendMoveBody extends AppendMeta {
   at: Cell;
-}
-export interface FoldBody {
-  edge: FoldEdge;
-  at: number;
 }

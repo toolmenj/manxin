@@ -1,6 +1,7 @@
 /**
  * 新書桌（組員手繪，D-051～D-053）：
- * - 落子無悔：點信紙＝打字頭吸附到格子，打的字、劃線、筆畫立刻寫進後端，退格沒有用，之後不能改回可編輯
+ * - 落子無悔：點信紙＝打字頭吸附到格子，退格沒有用；打的字、劃線、筆畫先留在瀏覽器（D-073），
+ *   所以那顆鍵隨時可以切回可編輯，之前寫的全部變成可以改；謄寫或結束書寫時才寫進後端，之後就不能改
  * - 謄寫：舊的那張變成「參考」，新的一張可以換信紙
  * - 可編輯：先存在瀏覽器（後端還是空的），按「結束書寫」才一次寫進後端，然後帶去郵局
  * - 不用先登入（D-056）：沒登入就能寫，信照常存在後端（暫時帳號）；結束書寫要去郵局時才登入，信跟著帳號走
@@ -65,17 +66,22 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   await page.keyboard.type('落子無悔abc');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Control+z');
-  await expect.poll(async () => textOf((await current(page)).sheet)).toBe('落子無悔abc');
-  // 字落在點的那一格（不是從紙的左上角開始）
-  const first = (await current(page)).sheet.chars[0]!.p!;
-  expect(first[0]).toBeGreaterThanOrEqual(0);
-  expect(first[1]).toBeGreaterThan(4);
+  // 退格、復原都沒有用：七個字都還在紙上；這時還留在瀏覽器，後端是空的
+  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(7);
+  expect(textOf((await current(page)).sheet)).toBe('');
 
-  // 有字之後不能改回可編輯
+  // 那顆鍵隨時可以切：切到可編輯，剛才落子無悔打的字變成可以改的文字塊
   await page.locator('.nd-keyboard-mode-hit').click();
-  await expect(page.locator('.nd-bubble')).toContainText('不可改為可編輯');
+  expect(await mode(page)).toBe('editable');
+  await expect(page.locator('.nd-type-block')).toHaveValue('落子無悔abc');
+  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(0);
+  // 再切回落子無悔：字落回原來的格子，重新整理也還在
+  await page.locator('.nd-keyboard-mode-hit').click();
   expect(await mode(page)).toBe('permanent');
-  await page.keyboard.press('Escape');
+  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(7);
+  await page.reload();
+  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(7);
+  expect(textOf((await current(page)).sheet)).toBe('');
 
   /* ---- 劃線塗改：記成單橫線，字還在 ---- */
   await page.locator('.nd-strike').click();
@@ -85,7 +91,6 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   await page.mouse.down();
   await page.mouse.move(c.x + c.width - 2, c.y + c.height / 2, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(async () => (await current(page)).sheet.chars.slice(0, 3).map((x) => x.m.map((m) => m.t).join('')).join(',')).toBe('s1,s1,');
   await page.locator('.nd-strike').click();
 
   /* ---- 手寫、落子無悔 ---- */
@@ -98,14 +103,20 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   await page.mouse.down();
   await page.mouse.move(px + 150, py + 20, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(async () => (await current(page)).sheet.strokes.length).toBe(1);
+  expect((await current(page)).sheet.strokes.length).toBe(0); // 筆畫也還沒送後端
 
   /* ---- 謄寫：舊的變參考，新的是空白 ---- */
   await page.locator('.nd-add').click();
   await page.locator('.nd-confirm').click();
   await expect(page.locator('.nd-reference-layer .nd-c')).toHaveCount(7);
   let L = await current(page);
+  // 謄寫的時候才一次寫進後端：字、落點、劃線、筆畫都在
   expect(textOf(L.refs[0]!)).toBe('落子無悔abc');
+  const first = L.refs[0]!.chars[0]!.p!;
+  expect(first[0]).toBeGreaterThanOrEqual(0);
+  expect(first[1]).toBeGreaterThan(4); // 字落在點的那一格（不是從紙的左上角開始）
+  expect(L.refs[0]!.chars.slice(0, 3).map((x) => x.m.map((m) => m.t).join('')).join(',')).toBe('s1,s1,');
+  expect(L.refs[0]!.strokes.length).toBe(1);
   expect(L.sheet.chars.length + L.sheet.strokes.length).toBe(0);
   await page.locator('.nd-reference-close').click();
 
@@ -154,4 +165,8 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   // 回書桌：已經是落子無悔，字還在
   await page.goto('/desk');
   await expect(page.locator('.nd-paper .nd-c')).toHaveCount(6);
+  // 結束書寫之後就寫定了：切不回可編輯
+  await page.locator('.nd-keyboard-mode-hit').click();
+  await expect(page.locator('.nd-bubble')).toContainText('已經寫定了');
+  expect(await mode(page)).toBe('permanent');
 });
