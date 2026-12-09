@@ -1,0 +1,69 @@
+# 慢信正式版，放在自己的電腦（Windows + Docker Desktop），用 Cloudflare 的免費暫時網址對外（D-049）。
+# 不要直接 docker compose up，請用同一個資料夾的 start.ps1：
+#   它會先開通道拿到網址（https://xxx.trycloudflare.com），再用這個網址啟動 API 與 worker。
+# 使用者自己填的設定在 home.env（從 home.env.example 複製）；APP_SECRET 與資料庫密碼由 start.ps1 產生在 secrets.env。
+name: manxin-home
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: manxin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?先跑 start.ps1}
+      POSTGRES_DB: manxin
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U manxin -d manxin"]
+      interval: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # Cloudflare 的臨時通道：不用帳號、不用開 port；每次重開網址都會變
+  tunnel:
+    image: cloudflare/cloudflared:2025.11.1
+    command: ["tunnel", "--no-autoupdate", "--url", "http://api:8080"]
+    restart: "no"
+
+  migrate:
+    build: { context: ../.., dockerfile: Dockerfile }
+    image: manxin:home
+    command: ["node", "dist/migrate.mjs"]
+    env_file: [home.env]
+    environment: &env
+      NODE_ENV: production
+      APP_URL: ${APP_URL:?先跑 start.ps1}
+      APP_SECRET: ${APP_SECRET:?先跑 start.ps1}
+      DATABASE_URL: postgres://manxin:${POSTGRES_PASSWORD}@postgres:5432/manxin
+      MAILER: smtp
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: "465"
+      SMTP_SECURE: "true"
+      TRUST_PROXY: "true"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: manxin:home
+    # 網址會變，所以不自動重開（重開請跑 start.ps1）
+    restart: "no"
+    env_file: [home.env]
+    environment:
+      <<: *env
+      WORKER_INLINE: "false"
+    # 只給這台電腦自己連（看狀況用）；外面的人走通道
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    image: manxin:home
+    command: ["node", "--enable-source-maps", "dist/worker.mjs"]
+    restart: "no"
+    env_file: [home.env]
+    environment:
+      <<: *env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:

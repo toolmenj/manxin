@@ -1,12 +1,12 @@
 /** 收件匣、收藏重看、頁首數字（需登入） */
 import type { FastifyInstance } from 'fastify';
-import { requireUser, user } from '../app.ts';
+import { requireMember, user } from '../app.ts';
 import { collectionLink, getInbox } from '../services/inbox.ts';
 import { obj, str } from './schemas.ts';
 
 export async function inboxRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
-  app.addHook('preHandler', requireUser);
+  app.addHook('preHandler', requireMember);
 
   app.get('/inbox', async (req) => getInbox(ctx, user(req).email));
 

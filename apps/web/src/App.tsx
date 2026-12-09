@@ -16,6 +16,8 @@ import { PostPage } from './pages/Post.tsx';
 import { ReceivePage } from './pages/Receive.tsx';
 import { TombPage } from './pages/Tomb.tsx';
 import { TrackPage } from './pages/Track.tsx';
+import { CoverPage } from './newdesk/Cover.tsx';
+import { NewDeskPage } from './newdesk/Desk.tsx';
 import { AppProvider, useApp } from './state/app.tsx';
 
 /** 每一頁都是 main 底下的一個 section（原型的 #v-xxx），換頁時重新掛上去，播「墨水暈開」的進場 */
@@ -47,13 +49,22 @@ function Shell() {
   const loc = useLocation();
   const nav = useNavigate();
   const v = viewOf(loc.pathname);
+  // 新美術的頁面（封面、書桌、登入）自己鋪滿整個畫面，不套頁首與頁尾；舊首頁、舊書桌留在 /classic、/classic/desk
+  const nd = loc.pathname === '/' ? <CoverPage /> : loc.pathname === '/desk' ? <NewDeskPage /> : loc.pathname === '/login' ? <LoginPage /> : null;
+  if (nd)
+    return (
+      <ErrorBoundary resetKey={loc.pathname}>
+        {nd}
+        <Modal />
+      </ErrorBoundary>
+    );
   return (
     <>
       <Header />
       <main data-view={v}>
         <Routes>
-          <Route path="/" element={<View id="home" login={false}><HomePage /></View>} />
-          <Route path="/desk" element={<View id="desk"><DeskPage /></View>} />
+          <Route path="/classic" element={<View id="home" login={false}><HomePage /></View>} />
+          <Route path="/classic/desk" element={<View id="desk"><DeskPage /></View>} />
           <Route path="/post" element={<View id="post"><PostPage /></View>} />
           <Route path="/track" element={<View id="track" login={false}><TrackPage /></View>} />
           <Route path="/track/:no" element={<View id="track" login={false}><TrackPage /></View>} />

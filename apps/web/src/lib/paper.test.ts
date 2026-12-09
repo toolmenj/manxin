@@ -96,15 +96,17 @@ describe('信紙範本', () => {
 });
 
 describe('格位排版（移動過打字頭的信紙）', () => {
-  it('順排（舊信紙）：跟以前一樣是一串字加 <br>，沒有 .gl', () => {
+  it('沒移過打字頭的信紙：照同一套格位規則排出來畫（D-061），字才會落在信紙圖的線上', () => {
     const vs = viewSheet(sheetOf('ab\ncd'), () => '');
     const { tl } = buildPaper(vs);
     renderType(tl, vs, true);
-    expect(tl.classList.contains('gridded')).toBe(false);
-    expect(tl.querySelectorAll('.gl')).toHaveLength(0);
-    expect(tl.querySelectorAll('br')).toHaveLength(1);
+    expect(tl.classList.contains('gridded')).toBe(true);
+    expect(tl.querySelectorAll('.gl')).toHaveLength(2);
     expect([...tl.querySelectorAll('.c')].map((x) => x.textContent).join('')).toBe('abcd');
-    expect(tl.lastElementChild?.id).toBe('caret');
+    expect(tl.querySelectorAll('.gl')[1]!.querySelector('#caret')).not.toBeNull();
+    // 內文框擺在組員橫線紙的線上：左 150/1698、上 265.5/1698（紙寬的百分比）
+    expect(parseFloat(tl.style.getPropertyValue('--gx'))).toBeCloseTo(8.834, 2);
+    expect(parseFloat(tl.style.getPropertyValue('--gy'))).toBeCloseTo(15.636, 2);
   });
 
   it('格位：每一行一個 .gl，字前面用空格補到它的位置，打字頭在它那一格', () => {
@@ -151,12 +153,12 @@ describe('格位排版（移動過打字頭的信紙）', () => {
 
   it('cellFromPoint：點在第幾行第幾格（橫書）', () => {
     const { tl, sh } = mount('letter');
-    // 一行 0.056×600 = 33.6px 高；一格（兩個半格）84%×600/27 = 18.67px 寬
+    // 組員的橫線紙（圖寬 1698）：行距 61.97、內文寬 1394 → 紙寬 600 時一行 21.9px 高、一格（兩個半格）18.24px 寬
     expect(cellFromPoint(tl, sh, 54 + 5, 48 + 5)).toEqual([0, 0]);
-    expect(cellFromPoint(tl, sh, 54 + 18.67 * 3 + 2, 48 + 33.6 * 4 + 2)).toEqual([4, 6]);
+    expect(cellFromPoint(tl, sh, 54 + 18.24 * 3 + 2, 48 + 21.9 * 4 + 2)).toEqual([4, 6]);
     // 點到紙外：夾回紙內
     expect(cellFromPoint(tl, sh, 0, 0)).toEqual([0, 0]);
-    expect(cellFromPoint(tl, sh, 2000, 5000)).toEqual([21, 52]);
+    expect(cellFromPoint(tl, sh, 2000, 5000)).toEqual([29, 52]);
   });
 
   it('cellFromPoint：明信片右半邊是地址與郵票，回傳 blocked', () => {
@@ -171,7 +173,7 @@ describe('格位排版（移動過打字頭的信紙）', () => {
     const { tl, sh } = mount('letter', 'bahang');
     const right = 54 + 0.88 * 600;
     expect(cellFromPoint(tl, sh, right - 5, 48 + 5)).toEqual([0, 0]);
-    expect(cellFromPoint(tl, sh, right - 0.11 * 600 * 2 - 5, 48 + 5)).toEqual([2, 0]);
+    expect(cellFromPoint(tl, sh, right - (111.625 / 1698) * 600 * 2 - 5, 48 + 5)).toEqual([2, 0]);
   });
 
   it('inHandArea：明信片右半邊不能手寫正文，信紙整張可以', () => {

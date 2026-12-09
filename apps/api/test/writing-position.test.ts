@@ -84,7 +84,7 @@ describe('移動打字頭（POST /sheet/moves）', () => {
 
   it('寫到最後一行之後：422 SHEET_FULL，紙上的字不變', async () => {
     const id = await newLetter();
-    await t.req('POST', `/letters/${id}/sheet/moves`, me, { at: [21, 50] });
+    await t.req('POST', `/letters/${id}/sheet/moves`, me, { at: [29, 50] });
     const r = await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '一二三' });
     expect(json(r).error.details.reason).toBe('SHEET_FULL');
     expect((await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '一二' })).statusCode).toBe(201);
@@ -197,10 +197,10 @@ describe('M2：資料庫觸發器補強', () => {
     expect(text(L.sheet)).toBe('寄出去的內容');
   });
 
-  it('還沒寄出的信照常：謄抄、舊信紙丟垃圾桶、改信紙設定', async () => {
+  it('還沒寄出的信照常：謄抄、舊信紙收進抽屜、改信紙設定', async () => {
     const id = await draft(t, me, '草稿');
     const L = json(await t.req('POST', `/letters/${id}/transcribe`, me));
-    expect((await t.req('POST', `/letters/${id}/refs/${L.refs[0].id}/discard`, me, { state: 'crumple', to: 'trash' })).statusCode).toBe(200);
+    expect((await t.req('POST', `/letters/${id}/refs/${L.refs[0].id}/discard`, me)).statusCode).toBe(200);
     expect((await t.req('PATCH', `/letters/${id}/sheet`, me, { font: 'kai' })).statusCode).toBe(200);
   });
 

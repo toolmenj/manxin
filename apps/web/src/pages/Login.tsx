@@ -1,18 +1,45 @@
 /**
  * 登入：email magic link（D-008 暫定）。/login?token=… 是登入信裡的連結。
+ * 畫面是新美術（newdesk/Page.tsx 的手繪框），跟封面、書桌同一套；文字跟著封面選的語言。
  */
 import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api, isApiError } from '../api/client.ts';
 import { okMail } from '../lib/util.ts';
+import { useLang } from '../newdesk/i18n.ts';
+import { NdPage } from '../newdesk/Page.tsx';
 import { useApp } from '../state/app.tsx';
+
+/**
+ * 登入後要去哪（?next=）：登入信裡的連結不帶這個，所以寄登入信時記在這台瀏覽器，點連結回來再讀。
+ * 20 分鐘內有效（登入連結 15 分鐘）；在別台裝置點連結就沒有，照舊去書桌。
+ */
+const NEXT_KEY = 'mx-login-next';
+function rememberNext(next: string | null) {
+  try {
+    if (next) localStorage.setItem(NEXT_KEY, JSON.stringify({ next, at: Date.now() }));
+    else localStorage.removeItem(NEXT_KEY);
+  } catch {
+    /* 存不了就算了 */
+  }
+}
+function recallNext(): string | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(NEXT_KEY) ?? 'null') as { next?: unknown; at?: unknown } | null;
+    localStorage.removeItem(NEXT_KEY);
+    return v && typeof v.next === 'string' && typeof v.at === 'number' && Date.now() - v.at < 20 * 60_000 ? v.next : null;
+  } catch {
+    return null;
+  }
+}
 
 export function LoginPage() {
   const app = useApp();
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const token = sp.get('token');
-  const next = sp.get('next') || '/desk';
+  const nextParam = sp.get('next');
+  const { t } = useLang();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,23 +56,25 @@ export function LoginPage() {
       .verify(token)
       .then((r) => {
         app.setUser(r.user);
-        app.toast('登入了。');
+        app.toast(t('loggedIn'));
+        const next = nextParam || recallNext() || '/desk';
         nav(next.startsWith('/') && !next.startsWith('//') ? next : '/desk', { replace: true });
       })
-      .catch((e) => setErr(isApiError(e, 'INVALID_TOKEN') ? '這個登入連結無效或過期了（15 分鐘內有效，只能用一次）。再寄一次吧。' : (e as Error).message))
+      .catch((e) => setErr(isApiError(e, 'INVALID_TOKEN') ? t('badToken') : (e as Error).message))
       .finally(() => setBusy(false));
   };
 
   const send = async () => {
     const v = email.trim();
     if (!okMail(v)) {
-      setErr('信箱格式不對，像 name@example.com 這樣。');
+      setErr(t('badEmail'));
       return;
     }
     setBusy(true);
     setErr(null);
     try {
       await api.magicLink(v);
+      rememberNext(nextParam);
       setSent(v);
     } catch (e) {
       setErr((e as Error).message);
@@ -56,69 +85,91 @@ export function LoginPage() {
 
   if (app.user && !token)
     return (
-      <div className="empty">
-        <h2 className="h2">已經登入了</h2>
-        <p>{app.user.email}</p>
-        <button type="button" className="btn primary" onClick={() => nav('/desk')}>
-          去書桌
-        </button>
-      </div>
+      <NdPage title={t('loginDone')}>
+        <p>
+          <b>{app.user.email}</b>
+        </p>
+        <div className="nd-page-row">
+          <button type="button" className="nd-page-btn" onClick={() => nav('/desk')}>
+            {t('toDesk')}
+          </button>
+        </div>
+      </NdPage>
     );
 
   return (
-    <div className="login panel">
-      <h2 className="h2">用電子信箱登入</h2>
+    <NdPage title={t('loginTitle')}>
       {token ? (
         err ? (
-          <p className="hint">{err}</p>
+          <>
+            <p className="nd-page-warn">{err}</p>
+            <div className="nd-page-row">
+              <button type="button" className="nd-page-btn" onClick={() => (setErr(null), nav('/login' + (nextParam ? '?next=' + encodeURIComponent(nextParam) : '')))}>
+                {t('loginAgain')}
+              </button>
+            </div>
+          </>
         ) : (
           <>
-            <p>按下面的按鈕完成登入。</p>
-            <button type="button" className="btn primary" id="loginConfirm" disabled={busy} onClick={verify}>
-              {busy ? '登入中…' : '登入慢信'}
-            </button>
+            <p>{t('loginPress')}</p>
+            <div className="nd-page-row">
+              <button type="button" className="nd-page-btn" id="loginConfirm" disabled={busy} onClick={verify}>
+                {busy ? t('loginBusy') : t('loginGo')}
+              </button>
+            </div>
           </>
         )
       ) : sent ? (
         <>
           <p>
-            登入信寄到 <b>{sent}</b> 了。點信裡的連結就能登入（15 分鐘內有效，只能用一次）。
+            {t('loginSentA')} <b>{sent}</b> {t('loginSentB')}
           </p>
           {app.devOffset !== null && (
-            <p className="hint">
-              開發環境不會真的寄信。
-              <button type="button" className="btn small" onClick={() => nav('/mailbox?to=' + encodeURIComponent(sent))}>
-                打開本機信箱
+            <p className="nd-page-hint">
+              {t('devNoMail')}{' '}
+              <button type="button" className="nd-page-link" onClick={() => nav('/mailbox?to=' + encodeURIComponent(sent))}>
+                {t('openMailbox')}
               </button>
             </p>
           )}
-          <button type="button" className="btn ghost small" onClick={() => setSent(null)}>
-            換一個信箱
-          </button>
+          <div className="nd-page-row">
+            <button type="button" className="nd-page-link" onClick={() => setSent(null)}>
+              {t('otherEmail')}
+            </button>
+          </div>
         </>
       ) : (
         <>
-          <p className="hint">不用密碼。我們寄一封登入信給你，點信裡的連結就好。</p>
+          <p className="nd-page-hint">{t('loginIntro')}</p>
+          {app.guest && <p className="nd-page-hint">{t('loginKeep')}</p>}
           <form
-            className="search"
+            className="nd-page-form"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               void send();
             }}
           >
-            <input type="email" autoComplete="email" placeholder="name@example.com" aria-label="電子信箱" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <button type="submit" className="btn primary" disabled={busy}>
-              寄登入信
+            <input className="nd-page-input" type="email" autoComplete="email" placeholder="name@example.com" aria-label={t('emailLabel')} value={email} onChange={(e) => setEmail(e.target.value)} />
+            <button type="submit" className="nd-page-btn" disabled={busy}>
+              {t('sendLink')}
             </button>
           </form>
-          {err && <p className="hint warn-text">{err}</p>}
-          <p className="hint">
-            登入即表示你同意<a href="/terms" onClick={(e) => (e.preventDefault(), nav('/terms'))}>使用條款</a>與
-            <a href="/privacy" onClick={(e) => (e.preventDefault(), nav('/privacy'))}>隱私權政策</a>。
+          {err && <p className="nd-page-warn">{err}</p>}
+          <p className="nd-page-hint">
+            {t('agreeA')}
+            <a href="/terms" onClick={(e) => (e.preventDefault(), nav('/terms'))}>
+              {t('terms')}
+            </a>
+            {t('agreeB')}
+            <a href="/privacy" onClick={(e) => (e.preventDefault(), nav('/privacy'))}>
+              {t('privacy')}
+            </a>
+            {t('agreeC')}
           </p>
-          {app.devOffset !== null && <p className="hint">開發用範例帳號：zhe@example.com（寄件人）、wen@example.org（收件人）。</p>}
+          {app.devOffset !== null && <p className="nd-page-hint">開發用範例帳號：zhe@example.com（寄件人）、wen@example.org（收件人）。</p>}
         </>
       )}
-    </div>
+    </NdPage>
   );
 }

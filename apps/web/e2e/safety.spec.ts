@@ -15,7 +15,7 @@ async function login(page: Page, email: string) {
   const r = await (await page.request.get(`${API}/dev/outbox?to=${encodeURIComponent(email)}`)).json();
   const token = r.mails.find((m: { meta: { kind: string } }) => m.meta.kind === 'login').meta.token;
   await page.goto('/login?token=' + token);
-  await page.getByRole('button', { name: '登入慢信' }).click();
+  await page.getByRole('button', { name: '登入如今也慢' }).click();
   await page.waitForURL('**/desk');
 }
 
@@ -28,13 +28,9 @@ async function sendAndDeliver(req: APIRequestContext, to: string): Promise<{ no:
   };
   const L = await (await ok(req.post(`${API}/letters`, { data: { env: { fromName: '阿哲', fromAddr: '臺北市', toName: '小雯', toEmail: to, toAddr: '臺南市' } } }))).json();
   await ok(req.post(`${API}/letters/${L.id}/sheet/chars`, { data: { text: '這是一封測試用的信。' } }));
-  await ok(req.post(`${API}/letters/${L.id}/trip`, { data: { place: 'box', mode: 'walk', box: 'green' } }));
-  await ok(req.post(`${API}/dev/clock`, { data: { advanceMs: 3600_000 } }));
+  await ok(req.post(`${API}/letters/${L.id}/trip`));
   for (const [u, d] of [
-    ['trip/enter'],
     ['counter/confirm-address'],
-    ['counter/folds', { edge: 'b', at: (1.414 * 2) / 3 }],
-    ['counter/folds', { edge: 'b', at: 1.414 / 3 }],
     ['counter/insert'],
     ['counter/seal'],
     ['counter/stamp', { x: 0.87, y: 0.24, r: 3 }],
@@ -76,9 +72,7 @@ test('收下 → 檢舉並封鎖 → 管理員停權；帳號設定與隱私權�
   await rp.getByRole('button', { name: '收下這封信' }).click();
   await expect(rp.getByRole('button', { name: '翻到背面' })).toBeVisible();
 
-  /* 民國風格：深色木桌上的「翻到背面」按鈕要看得清楚（文字與底色對比 ≥ 4.5，WCAG AA） */
-  await rp.locator('#eraSeg button[data-v="minguo"]').click();
-  await rp.waitForTimeout(1200);
+  /* 「翻到背面」按鈕要看得清楚（文字與底色對比 ≥ 4.5，WCAG AA）。年代風格不能切換了，只驗現在這一種 */
   const ratio = await rp.getByRole('button', { name: '翻到背面' }).evaluate((el) => {
     const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
     const lum = ([r, g, b]: number[]) => {
@@ -91,9 +85,8 @@ test('收下 → 檢舉並封鎖 → 管理員停權；帳號設定與隱私權�
     const [a, b] = [lum(rgb(cs.color)), lum(rgb(bg))];
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   });
-  await rp.screenshot({ path: 'test-results/receive-minguo.png' });
+  await rp.screenshot({ path: 'test-results/receive-contrast.png' });
   expect(ratio).toBeGreaterThanOrEqual(4.5);
-  await rp.locator('#eraSeg button[data-v="80s"]').click();
 
   /* 檢舉並封鎖 */
   await rp.getByText('這封信讓你不舒服？').click();
@@ -107,8 +100,9 @@ test('收下 → 檢舉並封鎖 → 管理員停權；帳號設定與隱私權�
   const aCtx = await browser.newContext();
   const ap = await aCtx.newPage();
   await login(ap, 'admin@example.com');
-  await expect(ap.locator('nav.tabs button[data-view="admin"]')).toBeVisible();
+  // 登入後進的是新書桌（沒有頁首）；管理頁維持原本的樣子，頁首的「管理」分頁在那裡看
   await ap.goto('/admin');
+  await expect(ap.locator('nav.tabs button[data-view="admin"]')).toBeVisible();
   const row = ap.locator('.admin-table tr', { hasText: no });
   await expect(row).toContainText('騷擾');
   await expect(row).toContainText('端到端測試的檢舉');
@@ -143,8 +137,10 @@ test('手機尺寸：主要頁面不會橫向捲動，截圖留存', async ({ br
   const page = await ctx.newPage();
   await login(page, `m-${Date.now().toString(36)}@example.com`);
   for (const [path, name] of [
-    ['/', 'home'],
+    ['/', 'cover'],
+    ['/classic', 'home'],
     ['/desk', 'desk'],
+    ['/classic/desk', 'desk-classic'],
     ['/post', 'post'],
     ['/track', 'track'],
     ['/account', 'account'],

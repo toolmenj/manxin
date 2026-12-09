@@ -727,6 +727,7 @@ body::before{content:"";position:fixed;inset:0;z-index:89;pointer-events:none;mi
 .counter{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
 .ct-table{display:flex;flex-direction:column;gap:18px}
 .ct-head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between}
+.ct-stage{display:flex;flex-direction:column;gap:18px}
 .ct-main{display:flex;gap:24px;align-items:center;justify-content:center;flex-wrap:wrap}
 .ct-envwrap{width:min(440px,100%);position:relative}
 .ct-envwrap.v{width:210px}

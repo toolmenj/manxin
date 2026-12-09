@@ -12,19 +12,15 @@ import type {
   Cell,
   CollectionDTO,
   CounterDTO,
-  DiscardState,
   EnvAddress,
   EnvelopeKind,
   ErrorCode,
-  FoldEdge,
   FontDTO,
   LetterDTO,
   LetterStatus,
   MailboxColor,
   MarkTool,
   PaperTemplateDTO,
-  PlaceId,
-  Piece,
   Pos,
   PostmarkId,
   ReceiveDTO,
@@ -38,7 +34,6 @@ import type {
   TrackDTO,
   InboxDTO,
   SheetDeltaDTO,
-  TravelMode,
   TripDTO,
   UserDTO,
   WriteMode,
@@ -55,6 +50,17 @@ export interface AdminReport {
   sender: { id: string; email: string; reports: number; suspended: boolean };
   reporter: string;
 }
+export interface AdminUser {
+  id: string;
+  email: string;
+  createdAt: number;
+  lastLoginAt: number | null;
+  sent: number;
+  received: number;
+  suspended: boolean;
+  admin: boolean;
+}
+
 export interface AdminStats {
   users: { total: number; last24h: number; suspended: number };
   reports: { open: number };
@@ -164,10 +170,6 @@ export const recvAttachmentUrl = (token: string, id: string): string => `${API_B
 /** 內建信紙圖樣範本的 SVG（公開） */
 export const paperTemplateUrl = (id: string): string => `${API_BASE}/paper-templates/${enc(id)}.svg`;
 
-export interface PlacesDTO {
-  places: { id: PlaceId; name: string; kind: string; m: number; minutes: Record<TravelMode, number> }[];
-  modes: Record<TravelMode, { label: string; mpm: number; extra: number }>;
-}
 
 export interface OutboxMail {
   id: number;
@@ -210,13 +212,14 @@ const metaOf = (m?: AppendMeta | number): AppendMeta => {
 export const api = {
   /* 帳號 */
   me: () => get<{ user: UserDTO; admin?: boolean }>('/me'),
+  /** 還沒登入就先寫信（D-056）：開暫時帳號；已經有登入狀態就回傳原本的 */
+  guest: () => post<{ user: UserDTO }>('/auth/guest'),
   magicLink: (email: string) => post<{ ok: true }>('/auth/magic-link', { email }),
   verify: (token: string) => post<{ user: UserDTO }>('/auth/verify', { token }),
   logout: () => post<void>('/auth/logout'),
 
-  /* 時間與地點 */
+  /* 時間 */
   time: () => get<{ now: number; tz: string; offsetMs?: number }>('/time'),
-  places: () => get<PlacesDTO>('/places'),
 
   /* 書桌 */
   createLetter: (b: SheetSettings & { env?: Partial<EnvAddress> } = {}) => post<LetterDTO>('/letters', b),
@@ -240,8 +243,8 @@ export const api = {
   scan: (id: string, attachmentId: string) => post<SheetDTO>(`/letters/${id}/sheet/scan`, { attachmentId }),
 
   transcribe: (id: string) => post<LetterDTO>(`/letters/${id}/transcribe`),
-  discardRef: (id: string, sheetId: string, state: DiscardState, to: 'tomb' | 'trash') =>
-    post<LetterDTO>(`/letters/${id}/refs/${sheetId}/discard`, { state, to }),
+  /** 桌邊的舊信紙收進抽屜（保持完好） */
+  discardRef: (id: string, sheetId: string) => post<LetterDTO>(`/letters/${id}/refs/${sheetId}/discard`),
   tomb: () => get<TombDTO>('/tomb'),
   shelve: (id: string) => post<LetterDTO>(`/letters/${id}/shelve`),
   unshelve: (id: string) => post<LetterDTO>(`/letters/${id}/unshelve`),
@@ -264,9 +267,11 @@ export const api = {
   paperTemplates: () => get<{ templates: PaperTemplateDTO[] }>('/paper-templates'),
 
   /* 郵局 */
-  startTrip: (id: string, b: { place: PlaceId; mode: TravelMode; box: MailboxColor }) => post<TripDTO>(`/letters/${id}/trip`, b),
+  /** 把信拿到郵局櫃台（不用選地點、不用等；已經在櫃台就回目前的狀態） */
+  startTrip: (id: string) => post<{ trip: TripDTO; counter: CounterDTO }>(`/letters/${id}/trip`),
   getTrip: (id: string) => get<{ trip: TripDTO | null }>(`/letters/${id}/trip`),
-  enter: (id: string) => post<{ trip: TripDTO; counter: CounterDTO }>(`/letters/${id}/trip/enter`),
+  /** 換郵筒：綠色普通、紅色限時 */
+  setBox: (id: string, box: MailboxColor) => post<TripDTO>(`/letters/${id}/trip/box`, { box }),
   goHome: (id: string) => post<void>(`/letters/${id}/trip/home`),
 
   /* 櫃台 */
@@ -278,7 +283,6 @@ export const api = {
     retryNet(() => post<CounterDTO>(`/letters/${id}/counter/envelope-text`, { zone, text, opId })),
   envelopeStroke: (id: string, zone: 'from' | 'to', stroke: Stroke, opId = newId()) =>
     retryNet(() => post<CounterDTO>(`/letters/${id}/counter/envelope-text`, { zone, stroke, opId })),
-  fold: (id: string, edge: FoldEdge, at: number, opId = newId()) => retryNet(() => post<CounterDTO>(`/letters/${id}/counter/folds`, { edge, at, opId })),
   insert: (id: string) => post<CounterDTO>(`/letters/${id}/counter/insert`),
   seal: (id: string) => post<CounterDTO>(`/letters/${id}/counter/seal`),
   stamp: (id: string, p: Pos) => post<CounterDTO>(`/letters/${id}/counter/stamp`, { x: p.x, y: p.y, r: p.r }),
@@ -314,6 +318,7 @@ export const api = {
     unsuspend: (userId: string) => post<{ ok: true }>(`/admin/users/${enc(userId)}/unsuspend`),
     stats: () => get<AdminStats>('/admin/stats'),
     failures: () => get<AdminFailures>('/admin/failures'),
+    users: () => get<{ users: AdminUser[] }>('/admin/users'),
     retryJob: (id: number) => post<{ ok: true }>(`/admin/jobs/${id}/retry`),
     retryMail: (id: number) => post<{ ok: true }>(`/admin/mails/${id}/retry`),
   },
@@ -326,14 +331,10 @@ export const api = {
   /** 收件人：檢舉這封信（block=true 同時封鎖） */
   recvReport: (token: string, reason: ReportReason, note: string, block: boolean) =>
     post<{ ok: true }>(`/r/${enc(token)}/report`, { reason, ...(note ? { note } : {}), block }),
-  recvOpen: (token: string, method: 'knife' | 'tear', cutPath?: string) =>
-    post<ReceiveDTO>(`/r/${enc(token)}/open`, cutPath ? { method, cutPath: cutPath.slice(0, 4000) } : { method }),
-  recvTear: (token: string, x: number) => post<ReceiveDTO>(`/r/${enc(token)}/tear`, { x: Math.min(1, Math.max(0, x)) }),
-  recvPieces: (token: string, pieces: Piece[]) => post<ReceiveDTO>(`/r/${enc(token)}/pieces`, { pieces }),
+  /** 打開信封（開信即簽收），打開就看得到信 */
+  recvOpen: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/open`),
   recvPryStamp: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/pry-stamp`),
   recvPryWax: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/pry-wax`),
-  recvPour: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/pour`),
-  recvUnfold: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/unfold`),
   recvCollect: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/collect`),
 
   /* 開發用（正式環境不存在） */

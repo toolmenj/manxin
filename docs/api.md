@@ -321,6 +321,7 @@ worker 每 30 秒（`WORKER_INTERVAL_MS`）輪詢一次到期的工作。`unique
 |---|---|---|
 | GET | `/admin/stats` | 使用者、信件狀態、寄件（路上／已送達未簽收／已簽收／已退回）、排程與寄信各狀態數量、資料庫大小 |
 | GET | `/admin/failures` | 失敗或重試中的排程與寄信（種類、次數、錯誤原因） |
+| GET | `/admin/users` | 使用者名單（完整信箱、註冊、最近登入、寄出與收到幾封、是否停權、是否管理員），最多 500 筆；看不到信的內容（D-048） |
 | POST | `/admin/jobs/:id/retry` | 失敗的排程重新排入 |
 | POST | `/admin/mails/:id/retry` | 寄不出去的信重新寄 |
 

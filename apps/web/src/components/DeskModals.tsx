@@ -1,28 +1,23 @@
 /**
  * 書桌上的彈窗：舊信紙處理、紙本匯入的影像校正、明信片翻面、附件。
  */
-import type { DiscardState } from '@manxin/shared';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_SCAN, drawScan, type ScanState } from '../lib/image.ts';
 import { type PaperEnv, type ViewSheet } from '../lib/paper.ts';
-import { hash } from '../lib/util.ts';
 import { discardMotion } from '../lib/wastepaper.ts';
 import { SheetThumb } from './common.tsx';
 
+/** 桌邊的舊信紙：看一看，或完好地收進抽屜（D-076：沒有揉成團／對摺，也不能丟垃圾桶） */
 export function RefModal({
   sheet,
   env,
-  onTrash,
   onTomb,
 }: {
   sheet: ViewSheet;
   env: PaperEnv;
-  onTrash: (state: DiscardState) => Promise<void>;
-  /** 回傳一個 promise：送去字紙冢（資料寫入）；動畫同時進行 */
-  onTomb: (state: DiscardState) => Promise<boolean>;
+  /** 回傳一個 promise：收進抽屜（資料寫入）；動畫同時進行 */
+  onTomb: () => Promise<boolean>;
 }) {
-  const [state, setState] = useState<DiscardState>('keep');
-  const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const big = useRef<HTMLDivElement>(null);
   const W = Math.min(520, innerWidth - 80);
@@ -39,39 +34,7 @@ export function RefModal({
           <SheetThumb sheet={sheet} width={W} env={env} />
         </div>
       </div>
-      <div className="choice">
-        <span className="label">它現在的樣子</span>
-        <div className="seg" id="stSeg">
-          {(
-            [
-              ['crumple', '揉成一團'],
-              ['fold', '隨手對摺'],
-              ['keep', '保持完好'],
-            ] as [DiscardState, string][]
-          ).map(([v, l]) => (
-            <button key={v} type="button" data-v={v} aria-pressed={state === v} disabled={busy} onClick={() => setState(v)}>
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="mfoot">
-        <button
-          type="button"
-          className={'btn' + (armed ? ' red' : '')}
-          id="toTrash"
-          disabled={busy}
-          onClick={async () => {
-            if (!armed) {
-              setArmed(true);
-              return;
-            }
-            setBusy(true);
-            await onTrash(state);
-          }}
-        >
-          {armed ? '丟掉就找不回來了。確定丟？' : '丟進垃圾桶'}
-        </button>
         <button
           type="button"
           className="btn primary"
@@ -79,12 +42,11 @@ export function RefModal({
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            const a = Math.round((hash(sheet.id) % 70) - 35);
-            const [ok] = await Promise.all([onTomb(state), big.current ? discardMotion(big.current, state, a) : Promise.resolve()]);
+            const [ok] = await Promise.all([onTomb(), big.current ? discardMotion(big.current) : Promise.resolve()]);
             if (!ok) setBusy(false);
           }}
         >
-          送去字紙冢
+          收進抽屜
         </button>
       </div>
     </>

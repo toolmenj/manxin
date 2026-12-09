@@ -360,3 +360,49 @@ describe('SheetWriter：精簡回應（review M5）', () => {
     expect(textOf(w.display())).toBe('a');
   });
 });
+
+describe('SheetWriter：先留著不送（新書桌 D-073）', () => {
+  const stroke = { pen: 'fountain' as const, color: '#000000', pts: [[0.1, 0.1, 0.5]] as [number, number, number][] };
+
+  it('留著的時候畫面照樣顯示，但什麼都不送；可以整批拿出來、放回去、清空', async () => {
+    const srv = fakeServer();
+    const w = writerOn(srv);
+    w.hold('all');
+    w.push({ kind: 'chars', text: '落子' });
+    w.push({ kind: 'mark', at: [0], tool: 's1' });
+    expect(marked(w.display())).toBe('落̶子');
+    expect(await w.flush(50)).toBe(true); // 留著的不用等
+    expect(srv.sent.length).toBe(0);
+    expect(w.hasUnsent).toBe(false);
+
+    // 存起來、換一個寫入佇列（重新開頁面）再放回去：畫面一樣
+    const kept = JSON.parse(JSON.stringify(w.heldItems()));
+    const w2 = writerOn(srv);
+    w2.hold('all');
+    w2.restore(kept);
+    expect(marked(w2.display())).toBe('落̶子');
+    // 清空＝全部變回草稿
+    w2.restore([]);
+    expect(textOf(w2.display())).toBe('');
+    expect(srv.sent.length).toBe(0);
+  });
+
+  it('放行：先送字和塗改，筆畫留到最後；全部送完跟畫面一樣', async () => {
+    const srv = fakeServer();
+    const w = writerOn(srv);
+    w.hold('all');
+    w.push({ kind: 'stroke', stroke });
+    w.push({ kind: 'chars', text: '無悔' });
+    w.push({ kind: 'mark', at: [1], tool: 's1' });
+    w.hold('ink');
+    expect(await w.flush()).toBe(true);
+    expect(srv.sent.map((x) => x.op.kind)).toEqual(['chars', 'mark']);
+    expect(w.display().strokes.length).toBe(1); // 筆畫還在畫面上
+    w.hold(false);
+    expect(await w.flush()).toBe(true);
+    expect(srv.sent.map((x) => x.op.kind)).toEqual(['chars', 'mark', 'stroke']);
+    expect(marked(srv.get())).toBe('無悔̶');
+    expect(srv.get().strokes.length).toBe(1);
+    expect(w.base.seq).toBe(3);
+  });
+});

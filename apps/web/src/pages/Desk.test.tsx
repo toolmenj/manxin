@@ -87,7 +87,7 @@ describe('書桌', () => {
     fireEvent.click(screen.getByRole('button', { name: '改錯' }));
     expect(document.querySelector('#fixBar')).not.toHaveAttribute('hidden');
     expect(screen.getByRole('button', { name: '改完了' })).toHaveAttribute('aria-pressed', 'true');
-    for (const t of ['單橫線', '雙橫線', '打叉', '塗黑', '修正帶']) expect(screen.getAllByRole('button', { name: new RegExp(t) }).length).toBeGreaterThan(0);
+    for (const t of ['單橫線', '修正帶']) expect(screen.getAllByRole('button', { name: new RegExp(t) }).length).toBeGreaterThan(0);
     const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
     act(() => typeIme(ime, 'x'));
     await new Promise((r) => setTimeout(r, 20));
@@ -96,12 +96,12 @@ describe('書桌', () => {
 
   it('信帶去郵局了：書桌鎖住，打字不送', async () => {
     const L = letterOf('小雯：', {
-      trip: { id: 't', letterId: 'x', place: 'box', placeName: '巷口郵筒', mode: 'walk', box: 'green', startAt: 0, arriveAt: 1, enteredAt: null, serverNow: 0, arrived: false },
+      trip: { id: 't', letterId: 'x', placeName: '社區郵局', box: 'green', startAt: 0 },
     });
     const api = fakeApi({ ...BASE_ROUTES, 'GET /letters': () => ({ letters: [L] }) });
     renderPage(<DeskPage />, '/desk');
     await waitFor(() => expect(document.querySelector('#deskLock')).not.toHaveAttribute('hidden'));
-    expect(screen.getByText('信在你身上')).toBeInTheDocument();
+    expect(screen.getByText('信在郵局櫃台')).toBeInTheDocument();
     const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
     act(() => typeIme(ime, 'x'));
     await new Promise((r) => setTimeout(r, 20));

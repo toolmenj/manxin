@@ -1,10 +1,11 @@
 /**
- * 頁首：慢信標誌、導覽、年代風格、模擬時間與「快轉」（開發環境）。
+ * 頁首：慢信標誌、導覽、模擬時間與「快轉」（開發環境）。
+ * 年代風格的切換已經拿掉：新網站只有一種風格（2026-11-24 使用者決定），舊頁面固定用八〇年代。
  */
 import { useNavigate, useLocation } from 'react-router';
 import { api } from '../api/client.ts';
 import { forgetTokens } from '../lib/prefs.ts';
-import { clockTxt, fmt, type Era } from '../lib/time.ts';
+import { clockTxt, fmt } from '../lib/time.ts';
 import { useApp } from '../state/app.tsx';
 import { useNow } from './common.tsx';
 
@@ -68,9 +69,9 @@ export function Header() {
       <div className="top-in">
         <div className="brand">
           <span className="logo" style={{ cursor: 'pointer' }} onClick={() => nav('/')}>
-            慢信
+            如今也慢
           </span>
-          <span className="motto">從前慢，如今也慢。</span>
+          <span className="motto">slow still</span>
         </div>
         <nav className="tabs" aria-label="主要區域">
           {VIEWS.map(([k, label, path]) => (
@@ -85,20 +86,6 @@ export function Header() {
             </button>
           )}
         </nav>
-        <div className="seg era" id="eraSeg" role="group" aria-label="年代風格">
-          {(
-            [
-              ['80s', '八〇年代'],
-              ['minguo', '民國初年'],
-              ['doodle', '手繪塗鴉'],
-              ['map', '藏寶圖'],
-            ] as [Era, string][]
-          ).map(([v, l]) => (
-            <button key={v} type="button" data-v={v} aria-pressed={app.prefs.era === v} onClick={() => void app.switchEra(v)}>
-              {l}
-            </button>
-          ))}
-        </div>
         <div className="clock">
           <span className="lbl">{app.devOffset !== null ? '模擬時間' : '現在'}</span>
           <span id="clockTxt">{clockTxt(t, app.prefs.era)}</span>

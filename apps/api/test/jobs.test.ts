@@ -34,7 +34,7 @@ describe('送達與冪等', () => {
     expect(r.map((x) => [x.kind, x.result])).toEqual([['deliver', 'sent']]);
     const mails = await t.outbox('wen@example.org');
     expect(mails).toHaveLength(1);
-    expect(mails[0]!.subject).toBe('【慢信】有人給你寄了一封信');
+    expect(mails[0]!.subject).toBe('【如今也慢】有人給你寄了一封信');
     expect(mails[0]!.text).toContain(`/r/${tokenOf(mails[0]!)}`);
 
     // 1. 再跑一次：沒有到期的工作
@@ -126,7 +126,7 @@ describe('24h／48h 提醒、改收件信箱、30 天退信', () => {
     const token = tokenOf((await t.outbox('wen@example.org'))[0]!);
     t.advance(3 * H);
     await t.req('POST', `/r/${token}/enter`);
-    expect((await t.req('POST', `/r/${token}/open`, undefined, { method: 'knife' })).statusCode).toBe(200);
+    expect((await t.req('POST', `/r/${token}/open`)).statusCode).toBe(200);
 
     t.advance(31 * D);
     const r = await t.run();

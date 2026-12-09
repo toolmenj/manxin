@@ -1,5 +1,5 @@
-/** 前往郵局（伺服器判定抵達）、櫃台、寄出前條件 */
-import { isValidTrackNo, SHEET_H } from '@manxin/engine';
+/** 到郵局櫃台、櫃台操作、寄出前條件 */
+import { isValidTrackNo } from '@manxin/engine';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { draft, json, makeApp, type TestApp } from './helpers.ts';
 
@@ -11,53 +11,45 @@ beforeAll(async () => {
 });
 afterAll(() => t.close());
 
-const MIN = 60_000;
-
-describe('前往郵局：抵達時間由伺服器算、由伺服器判定', () => {
+describe('把信拿到郵局櫃台：不用選地點、不用等', () => {
   it('GET /time 回伺服器時間', async () => {
     const r = json(await t.req('GET', '/time'));
     expect(r.tz).toBe('Asia/Taipei');
     expect(typeof r.now).toBe('number');
   });
 
-  it('步行到總局 48 分鐘；沒到之前進郵局 409，櫃台操作 409，信紙鎖住', async () => {
+  it('按了就到櫃台；信紙鎖住；再按一次不算錯；選地點的端點沒有了', async () => {
     const id = await draft(t, me);
-    const start = t.clock.now();
-    const r = await t.req('POST', `/letters/${id}/trip`, me, { place: 'main', mode: 'walk', box: 'red' });
+    const r = await t.req('POST', `/letters/${id}/trip`, me, { box: 'red' });
     expect(r.statusCode).toBe(201);
-    const trip = json(r);
-    expect(trip.arriveAt - trip.startAt).toBe(48 * MIN);
-    expect(trip.startAt).toBe(start);
-
-    // 前端改時間沒有用：送什麼都看伺服器
-    const early = await t.req('POST', `/letters/${id}/trip/enter`, me);
-    expect(early.statusCode).toBe(409);
-    expect(json(early).error.code).toBe('NOT_ARRIVED');
-    expect((await t.req('POST', `/letters/${id}/counter/seal`, me)).statusCode).toBe(409);
-    expect(json(await t.req('GET', `/letters/${id}/counter`, me)).error.code).toBe('NOT_AT_POST_OFFICE');
-    expect(json(await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '路上補一句' })).error.code).toBe('LETTER_LOCKED');
-    expect((await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'car', box: 'green' })).statusCode).toBe(409);
-
-    t.advance(48 * MIN - 1000);
-    expect((await t.req('POST', `/letters/${id}/trip/enter`, me)).statusCode).toBe(409);
-    t.advance(1000);
-    const ok = await t.req('POST', `/letters/${id}/trip/enter`, me);
-    expect(ok.statusCode).toBe(200);
-    expect(json(ok).counter.missing).toEqual(['ADDRESS', 'INSERT', 'STAMP']);
+    expect(json(r).trip.box).toBe('red');
+    expect(json(r).trip.startAt).toBe(t.clock.now());
+    expect(json(r).counter.missing).toEqual(['ADDRESS', 'INSERT', 'STAMP']);
+    expect((await t.req('GET', `/letters/${id}/counter`, me)).statusCode).toBe(200);
+    expect(json(await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '櫃台補一句' })).error.code).toBe('LETTER_LOCKED');
+    const again = await t.req('POST', `/letters/${id}/trip`, me);
+    expect(again.statusCode).toBe(201);
+    expect(json(again).trip.id).toBe(json(r).trip.id);
+    expect((await t.req('GET', '/places')).statusCode).toBe(404);
+    expect((await t.req('POST', `/letters/${id}/trip/enter`, me)).statusCode).toBe(404);
+    // 換郵筒
+    expect(json(await t.req('POST', `/letters/${id}/trip/box`, me, { box: 'green' })).box).toBe('green');
   });
 
-  it('掉頭回家：可以繼續寫，櫃台做過的事（摺痕）留著', async () => {
+  it('沒拿到櫃台之前，櫃台操作 409', async () => {
     const id = await draft(t, me);
-    await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'walk', box: 'green' });
-    t.advance(5 * MIN);
-    await t.req('POST', `/letters/${id}/trip/enter`, me);
-    await t.req('POST', `/letters/${id}/counter/folds`, me, { edge: 'b', at: SHEET_H / 2 });
+    expect((await t.req('POST', `/letters/${id}/counter/seal`, me)).statusCode).toBe(409);
+    expect(json(await t.req('GET', `/letters/${id}/counter`, me)).error.code).toBe('NOT_AT_POST_OFFICE');
+  });
+
+  it('帶回書桌：可以繼續寫，櫃台做過的事留著', async () => {
+    const id = await draft(t, me);
+    await t.req('POST', `/letters/${id}/trip`, me);
+    await t.req('POST', `/letters/${id}/counter/confirm-address`, me);
     expect((await t.req('POST', `/letters/${id}/trip/home`, me)).statusCode).toBe(204);
     expect((await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '回家再寫' })).statusCode).toBe(201);
-    await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'walk', box: 'green' });
-    t.advance(5 * MIN);
-    const c = json(await t.req('POST', `/letters/${id}/trip/enter`, me)).counter;
-    expect(c.folds).toHaveLength(1);
+    const c = json(await t.req('POST', `/letters/${id}/trip`, me)).counter;
+    expect(c.addrOk).toBe(true);
   });
 });
 
@@ -68,9 +60,7 @@ describe('櫃台', () => {
   beforeAll(async () => {
     id = await draft(t, me);
     await t.req('PATCH', `/letters/${id}`, me, { env: { toEmail: 'not-an-email' } });
-    await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'walk', box: 'green' });
-    t.advance(5 * MIN);
-    await t.req('POST', `/letters/${id}/trip/enter`, me);
+    await t.req('POST', `/letters/${id}/trip`, me);
   });
 
   it('什麼都沒做就投郵筒：422，列出缺什麼', async () => {
@@ -90,28 +80,6 @@ describe('櫃台', () => {
     expect(json(await P('confirm-address')).addrOk).toBe(true);
   });
 
-  it('沒摺的信紙放不進郵政信封：422 太長；轉方向：422 太寬', async () => {
-    let r = await P('insert');
-    expect(r.statusCode).toBe(422);
-    expect(json(r).error.code).toBe('TOO_LONG');
-    expect(json(r).error.message).toContain('太長');
-    await t.req('PATCH', `/letters/${id}/counter`, me, { rot: true });
-    r = await P('insert');
-    expect(json(r).error.code).toBe('TOO_WIDE');
-    expect(json(r).error.message).toContain('太寬');
-    await t.req('PATCH', `/letters/${id}/counter`, me, { rot: false });
-  });
-
-  it('摺線不在紙上 422；伺服器重算外框', async () => {
-    expect(json(await P('folds', { edge: 'b', at: 2 })).error.code).toBe('FOLD_OUT_OF_RANGE');
-    let c = json(await P('folds', { edge: 'b', at: (SHEET_H * 2) / 3 }));
-    expect(c.pack.y1).toBeCloseTo((SHEET_H * 2) / 3, 6);
-    expect(json(await P('insert')).error.code).toBe('TOO_LONG');
-    c = json(await P('folds', { edge: 'b', at: SHEET_H / 3 }));
-    expect(c.pack).toEqual({ x0: 0, y0: 0, x1: 1, y1: SHEET_H / 3 });
-    expect(c.folds).toHaveLength(2);
-  });
-
   it('信封上的字只能追加，寫了就不能換信封', async () => {
     expect((await t.req('PATCH', `/letters/${id}/counter`, me, { env: 'kraft' })).statusCode).toBe(200);
     const r = await P('envelope-text', { zone: 'to', text: '小雯 收' });
@@ -124,11 +92,11 @@ describe('櫃台', () => {
     expect((await t.req('DELETE', `/letters/${id}/counter/envelope-text`, me)).statusCode).toBe(404);
   });
 
-  it('放進信封 → 摺不了、轉不了；封口；郵票貼一次就鎖定', async () => {
+  it('放進信封（不用自己摺）；封口；郵票貼一次就鎖定', async () => {
     expect(json(await P('seal')).error.code).toBe('INVALID_STATE');
     expect(json(await P('insert')).inserted).toBe(true);
     expect(json(await P('insert')).error.code).toBe('ALREADY_DONE');
-    expect(json(await P('folds', { edge: 'r', at: 0.5 })).error.code).toBe('ALREADY_DONE');
+    expect((await P('folds', { edge: 'r', at: 0.5 })).statusCode).toBe(404);
     expect(json(await P('seal')).sealed).toBe(true);
     expect((await t.req('PATCH', `/letters/${id}/counter`, me, { stamp: 'bird' })).statusCode).toBe(200);
     expect(json(await P('stamp', { x: 1.5, y: 0.2, r: 0 })).error.code).toBe('INVALID_OP');
@@ -148,31 +116,13 @@ describe('櫃台', () => {
     expect(s.state).toBe('transit');
     expect(s.deliverAt).toBeNull(); // 送達前不透露確切時間
     expect(s.calc).toBeNull(); // 計算明細也一樣，送達後才給
-    expect(s.stops[0]).toBe('臺北大安區 巷口郵筒');
+    expect(s.stops[0]).toBe('臺北大安區 社區郵局');
     expect(json(await t.req('GET', `/letters/${id}`, me)).status).toBe('sent');
     expect((await t.req('POST', `/letters/${id}/post`, me)).statusCode).toBe(409);
     const tr = json(await t.req('GET', `/track/${s.no}`));
     expect(tr.state).toBe('transit');
     expect(JSON.stringify(tr)).not.toContain('wen@example.org');
     expect((await t.req('GET', `/track/RR000000000TW`)).statusCode).toBe(404);
-  });
-
-  it('最多摺 6 次', async () => {
-    const id2 = await draft(t, me);
-    await t.req('POST', `/letters/${id2}/trip`, me, { place: 'box', mode: 'walk', box: 'green' });
-    t.advance(5 * MIN);
-    await t.req('POST', `/letters/${id2}/trip/enter`, me);
-    let pack = json(await t.req('GET', `/letters/${id2}/counter`, me)).pack;
-    for (let i = 0; i < 6; i++) {
-      const edge = i % 2 ? 'r' : 'b';
-      const at = edge === 'b' ? (pack.y0 + pack.y1) / 2 : (pack.x0 + pack.x1) / 2;
-      const r = await t.req('POST', `/letters/${id2}/counter/folds`, me, { edge, at });
-      expect(r.statusCode).toBe(201);
-      pack = json(r).pack;
-    }
-    const r = await t.req('POST', `/letters/${id2}/counter/folds`, me, { edge: 'b', at: (pack.y0 + pack.y1) / 2 });
-    expect(r.statusCode).toBe(409);
-    expect(json(r).error.code).toBe('TOO_MANY_FOLDS');
   });
 });
 
@@ -184,12 +134,10 @@ describe('明信片', () => {
     });
     const id = json(r).id;
     await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '風景很好。' });
-    await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'walk', box: 'red' });
-    t.advance(5 * MIN);
-    const c = json(await t.req('POST', `/letters/${id}/trip/enter`, me)).counter;
+    const c = json(await t.req('POST', `/letters/${id}/trip`, me, { box: 'red' })).counter;
     expect(c.env).toBe('card');
     expect(c.missing).toEqual(['ADDRESS', 'STAMP']);
-    expect(json(await t.req('POST', `/letters/${id}/counter/folds`, me, { edge: 'b', at: 0.5 })).error.code).toBe('INVALID_OP');
+    expect(json(await t.req('POST', `/letters/${id}/counter/insert`, me)).error.code).toBe('INVALID_OP');
     expect(json(await t.req('PATCH', `/letters/${id}/counter`, me, { env: 'post' })).error.code).toBe('INVALID_OP');
     await t.req('POST', `/letters/${id}/counter/confirm-address`, me);
     await t.req('POST', `/letters/${id}/counter/stamp`, me, { x: 0.9, y: 0.1, r: 0 });

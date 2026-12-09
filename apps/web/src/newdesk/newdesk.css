@@ -1,0 +1,99 @@
+/*
+ * 新美術（組員手繪）的封面與書桌。
+ * 所有 class 都以 nd- 開頭、規則都寫在 .nd 底下，不會影響舊頁面，也不受舊頁面的同名 class 影響。
+ * 畫面固定用 2717 × 1698 的原始座標排版，再整個等比縮放（見 art.ts）。
+ */
+/* 畫面上 1 個原始座標單位有多長（整個畫面等比縮放到放得下）。不在縮放畫面裡的圖示（彈窗的叉、一般頁面的回封面）也用它算大小，各頁才會一樣大 */
+:root{--nd-u:min(calc(100vw / 2717),calc(100dvh / 1698))}
+.nd{position:fixed;inset:0;z-index:5;overflow:hidden;isolation:isolate;background:#fff;color:#292f48;font-family:'Songti SC','Songti TC',SimSun,'Noto Serif TC','Yu Mincho',serif;font-weight:700;line-height:1.5;-webkit-tap-highlight-color:transparent}
+.nd *,.nd *::before,.nd *::after{box-sizing:border-box}
+.nd button,.nd input,.nd textarea,.nd select{font:inherit;color:inherit}
+.nd button{border:0;background:none;padding:0;margin:0;cursor:pointer;border-radius:0;box-shadow:none;min-height:0}
+.nd button:focus-visible,.nd input:focus-visible{outline:2px dashed #6c78b4;outline-offset:4px}
+.nd img{-webkit-user-drag:none;user-select:none}
+/* 落子無悔：整個新畫面不能選字，長按也不會跳出「拷貝／查詢」選單。輸入框要留著才能打字（複製貼上在 Desk.tsx 擋） */
+.nd,.nd *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.nd textarea,.nd input{-webkit-user-select:text;user-select:text}
+.nd.nd-custom,.nd.nd-custom *{cursor:none!important}
+/* 舊頁面蓋在整個畫面上的泛黃暗角與顆粒（prototype.css 的 body::before／::after）：新畫面不要 */
+body:has(.nd)::before,body:has(.nd)::after{display:none}
+
+/* ---------- 共用：圖、可點的物件 ---------- */
+.nd-asset{position:absolute;object-fit:fill;pointer-events:none;max-width:none}
+.nd-object{position:absolute;z-index:8}
+.nd-object img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;max-width:none}
+.nd-object .nd-blue{position:absolute;inset:0;opacity:0}
+.nd-object:hover .nd-blue,.nd-object.nd-selected .nd-blue{opacity:1}
+.nd-object:has(.nd-blue):hover .nd-base,.nd-object.nd-selected:has(.nd-blue) .nd-base{opacity:0}
+.nd-hit{position:absolute;z-index:9}
+
+/* ---------- 封面 ---------- */
+.nd-cover-stage{position:absolute;width:2717px;height:1698px;transform-origin:0 0}
+.nd .nd-cover-label{background:#eef0fb;font-size:54px;transform:rotate(3deg);color:#4b5598}
+.nd-cover-compact{display:none;position:absolute;left:5%;bottom:3%;z-index:20;gap:10px}
+.nd-cover-compact button{display:flex;align-items:center;gap:8px;text-align:left;font-size:20px;min-height:40px;color:#555eaa}
+.nd-cover-compact img{width:30px;height:30px;object-fit:contain}
+@media(max-aspect-ratio:11/10){.nd-cover-compact{display:grid}.nd-cover-stage .nd-cover-aux{display:none}.nd-cover-accessory{display:none}}
+@media(max-width:600px){.nd-cover-accessory{display:none}}
+
+/* 通往其他頁面的入口（新美術還沒畫這些頁面，先用文字） */
+.nd-sitenav{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:20;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 16px;max-width:min(92vw,560px);font-size:16px}
+.nd-sitenav button{color:#555eaa;padding:6px 2px;min-height:32px;border-bottom:1px dashed transparent}
+.nd-sitenav button:hover{border-bottom-color:#8a91c1}
+.nd-sitenav .nd-n{margin-left:3px;font-size:13px;color:#8f3443}
+
+/* ---------- 氣泡彈窗 ---------- */
+.nd-bubble{position:fixed;z-index:100;max-width:calc(100vw - 28px);width:max-content;padding:13px 15px 18px;isolation:isolate;background:white;border:18px solid transparent;box-shadow:0 6px 16px #2636540b;font-size:17px;line-height:1.5}
+.nd-bubble::before,.nd-bubble::after{content:'';position:absolute;inset:-18px;pointer-events:none;border:18px solid transparent;z-index:-1}
+.nd-bubble::before{border-image:url('/newart/大气泡中间.png') 34 fill stretch}
+.nd-bubble::after{border-image:url('/newart/大气泡四角.png') 34 34 40 34 fill stretch}
+.nd-bubble>.nd-object.nd-bubble-close{position:absolute;right:-6px;top:-6px;width:max(18px,calc(var(--nd-u) * 49));height:auto;aspect-ratio:49/47;z-index:4}
+.nd-bubble-content{max-height:70dvh;overflow:auto;scrollbar-width:thin}
+.nd-bubble p{margin:6px 0 14px;white-space:pre-line}
+.nd-bubble .nd-object{position:relative;width:38px;height:38px;flex-shrink:0}
+.nd-bubble .nd-language-choice{display:block;width:210px;padding:7px 12px;margin:4px 0;background:url('/newart/语言-单行.png') center/100% 75% no-repeat;text-align:left}
+.nd-bubble .nd-language-choice[aria-pressed=true]{color:#6072bf}
+.nd-volume-row{width:min(260px,65vw);display:grid;grid-template-columns:50px 1fr;gap:16px;align-items:center;margin:12px 0 20px}
+.nd-volume-row input{appearance:none;-webkit-appearance:none;background:url('/newart/滑条-单行.png') center/100% 70% no-repeat;height:30px;width:100%;margin:0;border:0;padding:0}
+.nd-volume-row input::-webkit-slider-thumb{-webkit-appearance:none;background:url('/newart/滑块.png') center/contain no-repeat;width:25px;height:25px;border:0}
+.nd-volume-row input::-moz-range-thumb{background:url('/newart/滑块.png') center/contain no-repeat;width:25px;height:25px;border:0}
+.nd-text-choice{display:block;padding:7px 8px;font-size:17px;text-align:left}
+.nd-text-choice:hover,.nd-text-choice[aria-expanded=true]{color:#6072bf}
+.nd-drawer{width:min(300px,72vw)}
+/* 抽屜（組員畫的，2026-12-06）：整個畫面蓋一層白，抽屜的圖置中，信的清單在右邊（直的畫面在下面） */
+.nd-drawer-scene{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;animation:nd-drawer-in .7s cubic-bezier(.2,.7,.2,1)}
+@keyframes nd-drawer-in{from{opacity:0}to{opacity:1}}
+.nd-drawer-stage{position:relative;flex:none;animation:nd-drawer-pull .9s cubic-bezier(.2,.7,.2,1)}
+@keyframes nd-drawer-pull{from{transform:translateY(-7%)}to{transform:none}}
+.nd-drawer-art{position:absolute;left:0;top:0;width:2717px;height:1698px;transform-origin:0 0}
+.nd-drawer-art .nd-asset{position:absolute;pointer-events:none}
+.nd.nd-drawer-page{z-index:45}
+.nd-drawer-item{position:absolute}
+.nd-drawer-zoom{transform-origin:0 0;display:flex;align-items:flex-end;justify-content:center}
+.nd-drawer-item .titem{width:auto}
+.nd-drawer-item .tag{display:none}
+.nd-drawer-item [role=button]{cursor:pointer}
+.nd-drawer-h{margin:0 26px 2px 0;font-size:22px}
+.nd-drawer-sub{display:block;margin:12px 0 2px;font-size:15px;color:#555b78}
+.nd-drawer-env{display:block;width:100%;height:100%;padding:0;transition:transform .5s cubic-bezier(.2,.7,.2,1),filter .5s}
+.nd-drawer-env img{display:block;width:100%;height:100%;pointer-events:none}
+.nd-drawer-env:hover,.nd-drawer-env:focus-visible,.nd-drawer-env.nd-selected{transform:translateY(-26px) rotate(-1.2deg);filter:drop-shadow(0 22px 14px #26365430)}
+.nd-drawer-panel{position:relative;flex:none;align-self:flex-start;margin-top:max(14px,5vh);max-height:86dvh;overflow:auto;scrollbar-width:thin;padding:16px 18px 18px;background:url('/newart/窗口垫底.png') center/100% 100% no-repeat;border:9px solid transparent;border-image:url('/newart/窗口.png') 44 fill stretch;font-size:17px;z-index:3}
+.nd-drawer-panel p{margin:6px 0 12px;white-space:pre-line}
+.nd-drawer-panel>.nd-object.nd-drawer-close{position:absolute;right:0;top:0;width:max(18px,calc(var(--nd-u) * 49));height:auto;aspect-ratio:49/47}
+@media(max-aspect-ratio:11/10){.nd-drawer-scene{flex-direction:column;justify-content:flex-start;padding-top:8px}.nd-drawer-panel{align-self:center;margin-top:0;max-height:44dvh;width:min(340px,92vw)}}
+.nd-drawer .nd-drawer-view{margin:4px 0 12px;display:flex;justify-content:center}
+.nd-drawer .nd-note{font-size:14px;font-weight:400;color:#555b78}
+.nd-link{color:#555eaa;border-bottom:1px dashed #8a91c1!important}
+
+/* ---------- 手繪滑鼠與說明氣泡 ---------- */
+.nd-cursor{position:fixed;left:0;top:0;width:24px;height:41px;pointer-events:none;z-index:1000;display:none}
+.nd-cursor>img{width:100%;height:100%;display:block}
+.nd-guide{position:absolute;bottom:63px;left:-5px;display:none;align-items:stretch;white-space:pre;height:32px}
+.nd-guide img:first-child{width:23px;height:39px}
+.nd-guide img:last-child{width:13px;height:32px}
+.nd-guide span{background:url('/newart/鼠标气泡-中.png') center/100% 32px;padding:6px 3px;font-size:14px;line-height:20px;color:#333}
+
+@media(max-width:600px){.nd-bubble{font-size:16px;padding:9px 8px 14px;border-width:16px}.nd-bubble::before,.nd-bubble::after{inset:-16px;border-width:16px}}
+@media(pointer:coarse){.nd-cursor{display:none!important}.nd.nd-custom,.nd.nd-custom *{cursor:auto!important}.nd-bubble>.nd-object.nd-bubble-close{width:max(30px,calc(var(--nd-u) * 49));right:-10px;top:-10px}.nd-cover-accessory{display:none}}
+@media(prefers-reduced-motion:reduce){.nd *{transition:none!important}}

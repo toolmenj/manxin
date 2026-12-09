@@ -165,15 +165,11 @@ export async function deskRoutes(app: FastifyInstance) {
 
   app.post<IdP>('/letters/:id/transcribe', { schema: { params: uuidParam() } }, async (req) => transcribe(ctx, user(req).id, req.params.id));
 
-  app.post<{ Params: { id: string; sheetId: string }; Body: { state: 'crumple' | 'fold' | 'keep'; to: 'tomb' | 'trash' } }>(
+  /** 舊信紙收進抽屜（保持完好）。以前的「揉成團／對摺／丟垃圾桶」拿掉了（D-076），舊版前端送來的 body 不看 */
+  app.post<{ Params: { id: string; sheetId: string } }>(
     '/letters/:id/refs/:sheetId/discard',
-    {
-      schema: {
-        params: obj({ id: str({ pattern: '^[0-9a-fA-F-]{36}$' }), sheetId: str({ pattern: '^[0-9a-fA-F-]{36}$' }) }, ['id', 'sheetId']),
-        body: obj({ state: enm('crumple', 'fold', 'keep'), to: enm('tomb', 'trash') }, ['state', 'to']),
-      },
-    },
-    async (req) => discardRef(ctx, user(req).id, req.params.id, req.params.sheetId, req.body.state, req.body.to),
+    { schema: { params: obj({ id: str({ pattern: '^[0-9a-fA-F-]{36}$' }), sheetId: str({ pattern: '^[0-9a-fA-F-]{36}$' }) }, ['id', 'sheetId']) } },
+    async (req) => discardRef(ctx, user(req).id, req.params.id, req.params.sheetId),
   );
 
   app.get('/tomb', async (req) => tomb(ctx, user(req).id));

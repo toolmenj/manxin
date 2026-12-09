@@ -70,7 +70,7 @@ function Row({ x, pressed, onClick }: { x: Item; pressed: boolean; onClick: () =
   return (
     <button type="button" className="ship" data-rv={x.no} aria-pressed={pressed} onClick={onClick}>
       <span className="row">
-        <b>【慢信】{x.fromName || '有人'}給你寄了一封{x.postcard ? '明信片' : '信'}</b>
+        <b>【如今也慢】{x.fromName || '有人'}給你寄了一封{x.postcard ? '明信片' : '信'}</b>
       </span>
       <span className="row">
         <span>{x.mine ? '寄到你的信箱' : '這個瀏覽器開過的連結'}</span>

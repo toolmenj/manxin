@@ -5,13 +5,15 @@
 import type { CollectionDTO, ReceiveDTO } from '@manxin/shared';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, recvAttachmentUrl } from '../api/client.ts';
-import { envFrontHTML, paintZones, stampArt, type ViewPkg } from '../lib/art.ts';
+import { useNavigate } from 'react-router';
+import { envFrontHTML, paintZones, slowSkin, stampArt, type ViewPkg } from '../lib/art.ts';
+import { DrawerStage, type DrawerItem } from '../newdesk/Drawer.tsx';
 import { mountSheet } from '../lib/paper.ts';
 import { DESKS, knownTokens } from '../lib/prefs.ts';
 import { fmt } from '../lib/time.ts';
 import { $, hash } from '../lib/util.ts';
 import { useApp } from '../state/app.tsx';
-import { mountLetter, recvPkg, recvSheet, renderPieces } from './Receive.tsx';
+import { mountLetter, recvPkg, recvSheet } from './Receive.tsx';
 
 type LetterItem = CollectionDTO['letters'][number] & { dto: ReceiveDTO | null; token: string | null };
 
@@ -27,9 +29,6 @@ function plainPkg(fromName: string, at: number): ViewPkg {
     stampPos: { x: 0.87, y: 0.24, r: 3 },
     pmPos: { x: 0.77, y: 0.3, r: -10 },
     pmAt: at,
-    folds: [],
-    pack: null,
-    rot: false,
     etxt: { from: { c: [...(fromName || '')], s: [] }, to: { c: [], s: [] } },
     efont: 'kai',
   };
@@ -72,6 +71,7 @@ export function CollectionPage() {
 
   if (!C) return <p className="hint">打開{DESKS[prefs.desk].coll}…</p>;
   const name = DESKS[prefs.desk].coll;
+  if (slowSkin()) return <CollDrawer C={C} letters={letters} tokens={tokens} />;
   return (
     <>
       <div className="tomb-head">
@@ -95,29 +95,11 @@ export function CollectionPage() {
         <div className="tomb-grid" id="cSt">
           <span className="plaque">小東西</span>
           {!C.stamps.length && !C.waxes.length && <p className="hint tray-empty">還沒有撬下來的郵票或火漆。</p>}
-          {C.stamps.map((x) => {
-            const tk = tokens[x.no];
-            const src = x.stampAttachmentId && tk ? recvAttachmentUrl(tk, x.stampAttachmentId) : null;
-            return (
-              <div key={'s' + x.no} className="titem" style={{ ['--tilt' as string]: (hash(x.at + 's') % 11) - 5 + 'deg' }}>
-                <div className={'cstamp' + (x.fiber ? ' fiber' : '')} dangerouslySetInnerHTML={{ __html: stampArt(x.stamp, src) }} />
-                <span className="tag">
-                  <i className="hole"></i>
-                  <b>郵票</b>
-                  <span>{x.fiber ? '黏著紙纖維' : x.fromName || ''}</span>
-                </span>
-              </div>
-            );
-          })}
+          {C.stamps.map((x) => (
+            <StampItem key={'s' + x.no} x={x} tokens={tokens} />
+          ))}
           {C.waxes.map((x) => (
-            <div key={'w' + x.no} className="titem">
-              <div className={'cwax' + (x.fiber ? ' fiber' : '')}>{prefs.era === 'minguo' ? '緘' : '慢'}</div>
-              <span className="tag">
-                <i className="hole"></i>
-                <b>火漆</b>
-                <span>{x.fiber ? '黏著紙纖維' : x.fromName || ''}</span>
-              </span>
-            </div>
+            <WaxItem key={'w' + x.no} x={x} />
           ))}
         </div>
       </div>
@@ -125,25 +107,75 @@ export function CollectionPage() {
   );
 }
 
-function CollLetter({ it }: { it: LetterItem }) {
-  const { openModal, prefs } = useApp();
-  const ref = useRef<HTMLDivElement>(null);
-  const tilt = (hash(it.no) % 9) - 4;
-  const pk = it.dto && it.token ? recvPkg(it.dto, it.token) : plainPkg(it.fromName, it.at);
-  useLayoutEffect(() => {
-    const o = ref.current;
-    if (!o) return;
-    o.innerHTML = envFrontHTML(pk, { office: it.dto?.office, t: it.dto?.sentAt ?? it.at, stampTaken: it.dto?.recv.stampTaken, stampFiber: it.dto?.recv.stampFiber });
-    const sheet = it.dto && it.token ? recvSheet(it.dto, it.token) : null;
-    if (pk.env === 'card' && sheet) {
-      const card = $('.ev-card', o);
-      if (card) mountSheet(card, sheet, 170, {});
-    }
-    requestAnimationFrame(() => paintZones(o, pk));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [it.dto, it.token]);
+function StampItem({ x, tokens }: { x: CollectionDTO['stamps'][number]; tokens: Record<string, string> }) {
+  const tk = tokens[x.no];
+  const src = x.stampAttachmentId && tk ? recvAttachmentUrl(tk, x.stampAttachmentId) : null;
+  return (
+    <div className="titem" style={{ ['--tilt' as string]: (hash(x.at + 's') % 11) - 5 + 'deg' }}>
+      <div className="cstamp" dangerouslySetInnerHTML={{ __html: stampArt(x.stamp, src) }} />
+      <span className="tag">
+        <i className="hole"></i>
+        <b>郵票</b>
+        <span>{x.fromName || ''}</span>
+      </span>
+    </div>
+  );
+}
 
-  const open = () =>
+function WaxItem({ x }: { x: CollectionDTO['waxes'][number] }) {
+  const { prefs } = useApp();
+  return (
+    <div className="titem">
+      <div className="cwax">{prefs.era === 'minguo' ? '緘' : '慢'}</div>
+      <span className="tag">
+        <i className="hole"></i>
+        <b>火漆</b>
+        <span>{x.fromName || ''}</span>
+      </span>
+    </div>
+  );
+}
+
+/** 手繪版：收藏是「另一個抽屜」，跟字紙冢用同一張抽屜圖。收到的信、撬下來的郵票和火漆都躺在裡面 */
+function CollDrawer({ C, letters, tokens }: { C: CollectionDTO; letters: LetterItem[]; tokens: Record<string, string> }) {
+  const nav = useNavigate();
+  const open = useOpenLetter();
+  const letterItem = (it: LetterItem): DrawerItem => ({ key: 'l' + it.no, w: 520, h: 290, zoom: 3, node: <CollLetter it={it} /> });
+  // 先放三封信，再放郵票和火漆，還有位置才放其餘的信
+  const items: DrawerItem[] = [
+    ...letters.slice(0, 3).map(letterItem),
+    ...C.stamps.map((x): DrawerItem => ({ key: 's' + x.no, w: 190, h: 240, zoom: 2.4, node: <StampItem x={x} tokens={tokens} /> })),
+    ...C.waxes.map((x): DrawerItem => ({ key: 'w' + x.no, w: 170, h: 170, zoom: 2.4, node: <WaxItem x={x} /> })),
+    ...letters.slice(3).map(letterItem),
+  ];
+  return (
+    <DrawerStage label="收藏" items={items} onClose={() => nav('/')}>
+      <h2 className="nd-drawer-h">收藏</h2>
+      <p className="nd-note">收到的信，還有撬下來的郵票和火漆，都收在這裡。</p>
+      <b className="nd-drawer-sub">收到的信・{C.letters.length} 封</b>
+      <div id="cLet">
+        {!C.letters.length && <p className="nd-note">還沒有收藏的信。</p>}
+        {letters.map((it) => (
+          <button key={it.no} type="button" className="nd-text-choice" data-letter={it.no} onClick={() => open(it)}>
+            {fmt(it.at, { time: false, wk: false })}　{it.fromName || '某個人'}
+          </button>
+        ))}
+      </div>
+      <b className="nd-drawer-sub" id="cSt">
+        郵票 {C.stamps.length} 枚・火漆 {C.waxes.length} 個
+      </b>
+      {!C.stamps.length && !C.waxes.length && <p className="nd-note">還沒有撬下來的郵票或火漆。</p>}
+      <button type="button" className="nd-text-choice nd-link" data-nav="tomb" onClick={() => nav('/tomb')}>
+        另一個抽屜：字紙冢
+      </button>
+    </DrawerStage>
+  );
+}
+
+/** 把收藏的一封信拿出來看 */
+function useOpenLetter() {
+  const { openModal, prefs } = useApp();
+  return (it: LetterItem) =>
     openModal({
       content: (
         <>
@@ -154,11 +186,32 @@ function CollLetter({ it }: { it: LetterItem }) {
             </button>
           </div>
           <div className="mcenter">
-            {it.dto && it.token ? <CollView dto={it.dto} token={it.token} era={prefs.era} /> : <p className="hint">這封信是在別的瀏覽器拆的。要再看一次，請用當初 email 裡的開信連結打開。</p>}
+            {it.dto && it.token ? <CollView dto={it.dto} token={it.token} /> : <p className="hint">這封信是在別的瀏覽器拆的。要再看一次，請用當初 email 裡的開信連結打開。</p>}
           </div>
         </>
       ),
     });
+}
+
+function CollLetter({ it }: { it: LetterItem }) {
+  const openLetter = useOpenLetter();
+  const ref = useRef<HTMLDivElement>(null);
+  const tilt = (hash(it.no) % 9) - 4;
+  const pk = it.dto && it.token ? recvPkg(it.dto, it.token) : plainPkg(it.fromName, it.at);
+  useLayoutEffect(() => {
+    const o = ref.current;
+    if (!o) return;
+    o.innerHTML = envFrontHTML(pk, { office: it.dto?.office, t: it.dto?.sentAt ?? it.at, stampTaken: it.dto?.recv.stampTaken });
+    const sheet = it.dto && it.token ? recvSheet(it.dto, it.token) : null;
+    if (pk.env === 'card' && sheet) {
+      const card = $('.ev-card', o);
+      if (card) mountSheet(card, sheet, 170, {});
+    }
+    requestAnimationFrame(() => paintZones(o, pk));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [it.dto, it.token]);
+
+  const open = () => openLetter(it);
 
   return (
     <div className="titem" style={{ ['--tilt' as string]: tilt + 'deg' }}>
@@ -180,23 +233,19 @@ function CollLetter({ it }: { it: LetterItem }) {
         <b>{it.fromName || '某個人'}</b>
         <span>
           {fmt(it.at, { time: false, wk: false })}
-          {it.torn ? '・撕破了' : ''}
         </span>
       </span>
     </div>
   );
 }
 
-function CollView({ dto, token, era }: { dto: ReceiveDTO; token: string; era: 'minguo' | '80s' | 'doodle' | 'map' }) {
+function CollView({ dto, token }: { dto: ReceiveDTO; token: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const v = ref.current;
     if (!v) return;
-    if (dto.recv.torn) renderPieces(v, dto, token, era);
-    else {
-      const sheet = recvSheet(dto, token);
-      if (sheet) mountLetter(v, sheet, dto.pkg.folds, Math.min(520, innerWidth - 80));
-    }
-  }, [dto, token, era]);
-  return <div ref={ref} className={dto.recv.torn ? 'rv-pieces' : undefined} style={dto.recv.torn ? { height: 620 } : undefined} />;
+    const sheet = recvSheet(dto, token);
+    if (sheet) mountLetter(v, sheet, Math.min(520, innerWidth - 80));
+  }, [dto, token]);
+  return <div ref={ref} />;
 }

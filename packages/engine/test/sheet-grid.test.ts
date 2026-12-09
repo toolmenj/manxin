@@ -92,7 +92,8 @@ describe('移動打字頭', () => {
     expect(canMoveTo(c, LINED, [2, 0])).toBe('MOVE_OCCUPIED');
     expect(canMoveTo(c, LINED, [2, 1])).toBe('MOVE_OCCUPIED');
     expect(canMoveTo(c, LINED, [2, 2])).toBeNull();
-    expect(canMoveTo(c, LINED, [22, 0])).toBe('MOVE_OUT_OF_AREA');
+    expect(canMoveTo(c, LINED, [29, 0])).toBeNull();
+    expect(canMoveTo(c, LINED, [30, 0])).toBe('MOVE_OUT_OF_AREA');
     expect(canMoveTo(c, LINED, [0, 54])).toBe('MOVE_OUT_OF_AREA');
     expect(canMoveTo(c, LINED, [-1, 0])).toBe('MOVE_OUT_OF_AREA');
     expect(canMoveTo(c, LINED, [0.5, 0] as never)).toBe('MOVE_OUT_OF_AREA');
@@ -125,7 +126,8 @@ describe('移動打字頭', () => {
   it('八行箋：直書，一字一格（英數也佔一格）', () => {
     const g = paperGrid(BAHANG);
     expect(g.vertical).toBe(true);
-    expect(g.rows).toBe(8);
+    // 照組員的直式紙：12 直行、一行 28 字（D-061）
+    expect([g.rows, g.units]).toEqual([12, 56]);
     const c = applyOps([{ kind: 'move', at: [3, 0] }, { kind: 'chars', text: 'a字' }], BAHANG);
     expect(pos(c)).toEqual(['a@3,0', '字@3,2']);
   });

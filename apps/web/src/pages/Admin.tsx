@@ -1,10 +1,10 @@
 /**
  * 管理頁（只有 ADMIN_EMAILS 裡的信箱看得到）。
- * 依使用者決定：只有數字與狀態，看不到信件內容；信箱只顯示遮掉一半的版本。
+ * 依使用者決定：只有數字、狀態與使用者名單，看不到信件內容。使用者名單顯示完整信箱（D-048），其他地方的信箱遮掉一半。
  * 服務狀態、log、資源用量請看 KubeSphere；原始資料請走 pgAdmin（只能從叢集內部連）。
  */
 import { useCallback, useEffect, useState } from 'react';
-import { api, type AdminFailures, type AdminReport, type AdminStats } from '../api/client.ts';
+import { api, type AdminFailures, type AdminReport, type AdminStats, type AdminUser } from '../api/client.ts';
 import { Empty } from '../components/common.tsx';
 import { fmt } from '../lib/time.ts';
 import { useApp } from '../state/app.tsx';
@@ -52,14 +52,17 @@ export function AdminPage() {
   const [s, setS] = useState<AdminStats | null>(null);
   const [f, setF] = useState<AdminFailures | null>(null);
   const [rp, setRp] = useState<AdminReport[]>([]);
+  const [us, setUs] = useState<AdminUser[]>([]);
+  const [q, setQ] = useState('');
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [a, b, c] = await Promise.all([api.admin.stats(), api.admin.failures(), api.admin.reports()]);
+      const [a, b, c, d] = await Promise.all([api.admin.stats(), api.admin.failures(), api.admin.reports(), api.admin.users()]);
       setS(a);
       setF(b);
       setRp(c.reports);
+      setUs(d.users);
       setErr(null);
     } catch (e) {
       setErr((e as Error).message);
@@ -106,7 +109,7 @@ export function AdminPage() {
       <div className="tomb-head">
         <h2 className="h2">管理</h2>
         <p className="hint">
-          只有數字與狀態，看不到信件內容。服務狀態與 log 請看 KubeSphere。更新時間 {fmt(s.serverTime)}
+          只有數字、狀態與使用者名單，看不到信件內容。服務狀態與 log 請看 KubeSphere。更新時間 {fmt(s.serverTime)}
         </p>
       </div>
 
@@ -121,6 +124,70 @@ export function AdminPage() {
         <Tile label="排程問題" value={failedJobs} warn={failedJobs > 0} />
         <Tile label="待處理檢舉" value={s.reports.open} warn={s.reports.open > 0} note={`停權中 ${s.users.suspended} 人`} />
         <Tile label="資料庫大小" value={mb(s.storage.dbBytes)} note={`上傳檔案 ${s.storage.files} 個、${mb(s.storage.fileBytes)}`} />
+      </div>
+
+      <div className="section">
+        <span className="label">使用者・{us.length} 人</span>
+        <p className="hint">只有數量，看不到信的內容，也看不到跟誰通信。最近登入是還沒登出的登入裡最新的一次。</p>
+        <input
+          type="search"
+          placeholder="找信箱"
+          aria-label="找信箱"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          style={{ maxWidth: 280, marginBottom: 8 }}
+        />
+        {(() => {
+          const shown = us.filter((u) => u.email.toLowerCase().includes(q.trim().toLowerCase()));
+          if (!shown.length) return <p className="hint">沒有。</p>;
+          return (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="admin-table" id="adminUsers">
+                <thead>
+                  <tr>
+                    <th>信箱</th>
+                    <th>註冊</th>
+                    <th>最近登入</th>
+                    <th>寄出</th>
+                    <th>收到</th>
+                    <th>狀態</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((u) => (
+                    <tr key={u.id}>
+                      <td style={{ wordBreak: 'break-all' }}>
+                        {u.email}
+                        {u.admin && <span className="hint">・管理員</span>}
+                      </td>
+                      <td>{fmt(u.createdAt)}</td>
+                      <td>{u.lastLoginAt ? fmt(u.lastLoginAt) : '—'}</td>
+                      <td>{u.sent}</td>
+                      <td>{u.received}</td>
+                      <td>{u.suspended ? '停權中' : '正常'}</td>
+                      <td>
+                        {u.admin ? null : u.suspended ? (
+                          <button type="button" className="btn small" onClick={() => void act(() => api.admin.unsuspend(u.id), '解除停權了。')}>
+                            解除停權
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn small danger"
+                            onClick={() => confirm(`停權 ${u.email}？對方之後不能再寄信。`) && void act(() => api.admin.suspend(u.id), '停權了。')}
+                          >
+                            停權
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </div>
 
       <Counts title="信件狀態" data={s.letters} names={LETTER} />

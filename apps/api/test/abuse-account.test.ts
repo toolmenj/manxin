@@ -115,6 +115,21 @@ describe('封鎖、檢舉、停權', () => {
     expect(await sendLetter(t, zhe, id).catch((x: Error) => x.message)).toMatch(/SUSPENDED/);
     expect((await t.req('POST', `/admin/users/${rep.sender.id}/unsuspend`, boss)).statusCode).toBe(200);
   });
+
+  it('使用者名單：完整信箱、寄出與收到幾封、停權狀態；看不到信的內容；不是管理員 404', async () => {
+    const list = json(await t.req('GET', '/admin/users', boss)).users;
+    const z = list.find((u: { email: string }) => u.email === 'zhe@example.com');
+    const w = list.find((u: { email: string }) => u.email === 'wen@example.org');
+    expect(z.sent).toBeGreaterThanOrEqual(5);
+    expect(z.received).toBe(0);
+    expect(z.suspended).toBe(false);
+    expect(typeof z.lastLoginAt).toBe('number');
+    // 寄給 wen 三封，其中一封在封鎖期間沒送達，不算收到
+    expect(w.received).toBe(2);
+    expect(list.find((u: { email: string }) => u.email === 'boss@example.com').admin).toBe(true);
+    expect(JSON.stringify(list)).not.toMatch(/秘密|又是我|第三封/);
+    expect((await t.req('GET', '/admin/users', zhe)).statusCode).toBe(404);
+  });
 });
 
 describe('刪除帳號（寄出的信留給收件人）', () => {
@@ -234,16 +249,9 @@ describe('字型、上傳、櫃台與其他', () => {
     expect(json(r).error.details.reason).toBe('TOO_MANY_FILES');
   });
 
-  it('櫃台防重送：同一個 opId 寫信封、摺信都只算一次', async () => {
-    const id = await draft(t, me, '摺一次就好');
-    await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'walk', box: 'green' });
-    t.advance(10 * 60_000);
-    await t.req('POST', `/letters/${id}/trip/enter`, me);
-    const opId = crypto.randomUUID();
-    const f1 = json(await t.req('POST', `/letters/${id}/counter/folds`, me, { edge: 'b', at: (1.414 * 2) / 3, opId }));
-    const f2 = json(await t.req('POST', `/letters/${id}/counter/folds`, me, { edge: 'b', at: (1.414 * 2) / 3, opId }));
-    expect(f1.folds).toHaveLength(1);
-    expect(f2.folds).toHaveLength(1);
+  it('櫃台防重送：同一個 opId 寫信封只算一次', async () => {
+    const id = await draft(t, me, '寫一次就好');
+    await t.req('POST', `/letters/${id}/trip`, me);
     const e = crypto.randomUUID();
     await t.req('POST', `/letters/${id}/counter/envelope-text`, me, { zone: 'to', text: '小雯', opId: e });
     const again = json(await t.req('POST', `/letters/${id}/counter/envelope-text`, me, { zone: 'to', text: '小雯', opId: e }));

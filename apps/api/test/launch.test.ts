@@ -227,22 +227,22 @@ describe('API 行為', () => {
     expect((await t.app.inject({ method: 'POST', url: `/r/${token}/enter`, headers: as('first') })).statusCode).toBe(200);
     // 別台瀏覽器：看得到、動不了
     expect((await t.app.inject({ url: `/r/${token}`, headers: as('other') })).statusCode).toBe(200);
-    const no = await t.app.inject({ method: 'POST', url: `/r/${token}/open`, headers: as('other'), payload: { method: 'knife' } });
+    const no = await t.app.inject({ method: 'POST', url: `/r/${token}/open`, headers: as('other') });
     expect(no.statusCode).toBe(403);
     expect(json(no).error.details.reason).toBe('OTHER_BROWSER');
     // 收件人本人登入，在別台也可以
     const wen = await t.login('wen@example.org');
-    const yes = await t.app.inject({ method: 'POST', url: `/r/${token}/open`, headers: as('other', wen), payload: { method: 'knife' } });
+    const yes = await t.app.inject({ method: 'POST', url: `/r/${token}/open`, headers: as('other', wen) });
     expect(yes.statusCode).toBe(200);
     // 寄件人登入不算
-    const zhe = await t.app.inject({ method: 'POST', url: `/r/${token}/pour`, headers: as('third', me) });
+    const zhe = await t.app.inject({ method: 'POST', url: `/r/${token}/collect`, headers: as('third', me) });
     expect(zhe.statusCode).toBe(403);
   });
 
   it('公開追蹤只顯示狀態（D-031）：沒有地區、郵局、信箱、簽收時間', async () => {
     const { no, token } = await delivered();
     await t.req('POST', `/r/${token}/enter`);
-    await t.req('POST', `/r/${token}/open`, undefined, { method: 'knife' });
+    await t.req('POST', `/r/${token}/open`);
     const tr = json(await t.req('GET', `/track/${no}`));
     expect(tr.state).toBe('signed');
     expect(tr.office).toBe('');
@@ -333,8 +333,8 @@ describe('API 行為', () => {
 
   it('收藏重看（D-025）：收進收藏的信登入就拿得到開信連結；別人拿不到', async () => {
     const { no, token } = await delivered();
-    for (const a of ['enter', 'open', 'pour', 'unfold', 'collect']) {
-      const r = await t.req('POST', `/r/${token}/${a}`, undefined, a === 'open' ? { method: 'knife' } : undefined);
+    for (const a of ['enter', 'open', 'collect']) {
+      const r = await t.req('POST', `/r/${token}/${a}`);
       expect(r.statusCode, a).toBe(200);
     }
     const wen = await t.login('wen@example.org');

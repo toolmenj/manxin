@@ -67,8 +67,8 @@ describe('逐筆套用 = 整張重放', () => {
 
 describe('一行剛好打滿再按換行', () => {
   const GRID: PaperRef = { kind: 'letter', style: 'grid' };
-  // 稿紙一行 32 半格＝16 個全形字
-  const full = '一二三四五六七八九十甲乙丙丁戊己';
+  // 稿紙一行 40 半格＝20 個全形字（D-061）
+  const full = '一二三四五六七八九十甲乙丙丁戊己庚辛壬癸';
   const start = (): SheetContent => applyOp(emptyContent(), { kind: 'move', at: [0, 0] }, GRID);
 
   it('換到下一行開頭，不會多空一行；跟字怎麼分批送無關', () => {
