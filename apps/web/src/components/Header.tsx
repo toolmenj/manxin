@@ -9,6 +9,7 @@ import { clockTxt, fmt } from '../lib/time.ts';
 import { useApp } from '../state/app.tsx';
 import { useNow } from './common.tsx';
 import { T, TT } from '../newdesk/i18n.ts';
+import { CakeIcon } from './FastForward.tsx';
 
 /** 【隨手做的，不算數】舊頁首（追蹤、收信等還沒有手繪圖的頁面在用）的分頁，不屬於網頁版全螢幕的範圍；要還原就 git checkout 這個檔案。
  * tr3.0：沒有「去郵局」那一趟（D-076，櫃台在書桌寫完之後直接進去），收藏與字紙冢併成一個抽屜 */
@@ -93,9 +94,12 @@ export function Header() {
           <span id="clockTxt">{clockTxt(t, app.prefs.era)}</span>
           {app.devOffset !== null ? (
             <details className="ff">
-              <summary>快轉</summary>
+              <summary aria-label="快轉">
+                <CakeIcon size={22} />
+                <span className="sr-only">快轉</span>
+              </summary>
               <div className="ffm">
-                <p>開發用。快轉的是伺服器的時鐘：路程、物流、簽收提醒、退信、30 天詢問都照新時間計算。</p>
+                <p>開發用。快轉的是後端的時鐘：路程、物流、簽收提醒、退信、30 天詢問都照新時間計算。</p>
                 <div className="row">
                   {FF.map(([l, ms]) => (
                     <button key={ms} type="button" className="btn small" data-ff={ms} onClick={(e) => void ff(ms, e.currentTarget)}>

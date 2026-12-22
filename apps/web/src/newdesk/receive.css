@@ -35,7 +35,11 @@
 .nd-receive .rv-side .rv-tools{position:static;width:auto}
 .nd-receive .rv-trouble summary{cursor:pointer;color:#555eaa}
 /* 附件照片：貼在信紙右邊（組員沒畫附件的位置） */
-.nd-receive .rv-table.opened .rv-out .atts{position:absolute;left:100%;bottom:0;margin-left:calc(var(--nd-u) * 20);width:calc(var(--nd-u) * 360)}
+/* 附件：別在信紙右上角，寬度＝信紙的 56%（比一半略寬）；回形針是她畫的（附件.png），別在照片上緣偏右。多個附件稍微錯開 */
+.nd-receive .rv-sheet{position:relative;margin:0 auto}
+.nd-receive .att{position:absolute;top:calc(3% + var(--i,0) * 4%);right:calc(3% - var(--i,0) * 3%);width:56%;padding:0;border:0;background:none;cursor:pointer;transform:rotate(var(--r,0deg));z-index:3;line-height:0}
+.nd-receive .att > img:not(.att-clip){width:100%;height:auto;display:block}
+.nd-receive .att .att-clip{position:absolute;top:-9%;left:62%;width:17%;height:auto;pointer-events:none}
 
 /* 【隨手做的，不算數】直的畫面（手機）：不用原始座標，畫面改成一欄往下排、可以捲動。
    組員只要網頁版全螢幕；這段與 pages/Receive.tsx 的 tall 是一組，要刪就一起刪。判斷條件與 JS 一致（寬 ÷ 高 ≤ 1.1）。 */
@@ -50,5 +54,7 @@
   .nd-receive .rv-tools{position:static;width:auto;max-width:min(100%,760px);justify-content:center}
   .nd-receive .rv-side{position:static;width:auto;display:contents}
   .nd-receive .rv-trouble{position:static;width:auto}
-  .nd-receive .rv-table.opened .rv-out .atts{position:static;margin:8px 0 0;width:auto}
 }
+
+/* 硫酸紙信封的火漆在正面，按住撬下來 */
+:root[data-skin="slow"] .nd-receive .ev-waxseal{pointer-events:auto;cursor:pointer;touch-action:none}

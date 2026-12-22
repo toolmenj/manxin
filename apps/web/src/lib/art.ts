@@ -2,7 +2,7 @@
  * 信封、郵票、郵戳、櫃台小物的畫法（移植自原型 stampArt／pmArt／postmark／envFrontHTML／envBackHTML…）。
  * 回傳 HTML 字串（內容都經過 esc），由元件 innerHTML 掛上去，跟原型一模一樣。
  */
-import type { EnvelopeKind, EnvelopeText, Pos, PostmarkId, ReturnPostmark, SheetDTO, StampId, Stroke } from '@manxin/shared';
+import type { EnvBox, EnvelopeKind, EnvelopeText, Pos, PostmarkId, ReturnPostmark, SheetDTO, StampId, Stroke } from '@manxin/shared';
 import { fontCSS, mountSheet, PENS, type ViewSheet } from './paper.ts';
 import { ymd, ymd8 } from './time.ts';
 import { $, $$, esc, rng, uid } from './util.ts';
@@ -20,7 +20,7 @@ export const ENVS: Record<EnvelopeKind, { label: string; sub: string; w: number;
   kraft: { label: '牛皮紙信封', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 1.99 },
   chinese: { label: '中式直式信封', sub: '膠貼・紅框', w: 0.45, h: 0.86, cl: 'glue', ar: 0.52 },
   // 畫面上的長寬比照組員畫的半透明信封（1073 × 554）；裝不裝得下仍照 w、h 算
-  wax: { label: '硫酸紙信封', sub: '蠟封口', w: 0.75, h: 0.55, cl: 'wax', ar: 1.94 },
+  wax: { label: '硫酸紙信封', sub: '火漆封口', w: 0.75, h: 0.55, cl: 'wax', ar: 1.94 },
   custom: { label: '自己上傳', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 2.02 },
   // 明信片的長寬比照她畫的 明信片-中.png（1368×862）
   card: { label: '明信片', sub: '不用信封', w: 9, h: 9, cl: 'none', ar: 1368 / 862 },
@@ -75,16 +75,23 @@ export function mountCardFace(card: HTMLElement, sheet: ViewSheet, width: number
 const CARD_DOC = 1;
 
 /**
- * 手繪版的明信片：跟書桌一模一樣的疊法——白底（內縮 1%）＋她畫的黑色描邊 明信片-中.png ＋ 整張卡片上的字與筆畫。
- * 另一面（blank）只留白底與描邊，裡面空白，不放字。描邊圖本身就有分隔線、郵票框、三條地址線，不再另外畫。
+ * 手繪版的明信片：跟書桌一模一樣的疊法——她畫的黑色描邊 明信片-中.png（內部白色、含分隔線、郵票框、三條地址線）＋整張卡片上的字與筆畫。
+ * blank：只留描邊，裡面不放字（地址寫在另一面的時候，這一面就是空的地址面）。
+ * plain：翻到「另一面」用的——純白，只留她描邊最外面的那一圈，不印分隔線、郵票框與地址線；字與上傳的圖樣照樣疊上去。
+ *   她的要求：明信片翻過去那一面是純白或上傳的花樣，不能跟地址面長得一樣。
  */
-export function mountCardArt(card: HTMLElement, sheet: ViewSheet, width: number, blank: boolean): void {
+export function mountCardArt(card: HTMLElement, sheet: ViewSheet, width: number, blank: boolean, plain = false): void {
   const frame = document.createElement('img');
-  frame.className = 'cf-frame';
+  frame.className = 'cf-frame' + (plain ? ' cf-ring' : '');
   frame.src = A('明信片-中');
   frame.alt = '';
   frame.draggable = false;
-  const kids: HTMLElement[] = [frame];
+  const kids: HTMLElement[] = [];
+  if (plain) {
+    const white = document.createElement('div');
+    white.className = 'cf-white';
+    kids.push(white);
+  } else kids.push(frame);
   if (!blank) {
     const content = document.createElement('div');
     content.className = 'cf-content';
@@ -107,6 +114,7 @@ export function mountCardArt(card: HTMLElement, sheet: ViewSheet, width: number,
     content.append(doc);
     kids.push(content);
   }
+  if (plain) kids.push(frame);
   card.replaceChildren(...kids);
 }
 
@@ -192,15 +200,25 @@ const ZONES: Record<'h' | 'chinese' | 'card', Record<'from' | 'to', [number, num
 /**
  * 手繪版的信封（她畫的牛皮紙、硫酸紙）：寄件人在左上角；兩種信封的寄件人、收件人字級與行距一樣、一律靠左。位置分開排：
  * - 牛皮紙：右上角有郵票框。收件人在左下，左邊留的邊跟寄件人一樣寬（左邊 13%；上邊 21%、下邊至少 21%，離她畫的外框遠一點）；不管紙上那條紅線。
- * - 硫酸紙：整張空白，火漆壓在正中央，收件人放在右下角（右邊留 14%、下邊至少 21%）。
+ * - 硫酸紙：整張空白，火漆壓在正中央，V 形封蓋的線從左右上角斜斜落到中央。她說預設位置要：預設的字不換行、不壓到 V 線、也不要離線太近。
+ *   所以寄件人、收件人都放在 V 線下面那一排（線在中央最低，約 48% 高；字的上緣 62%，離線至少 14%；中央的火漆下緣約 62%，收件人往右放 55% 避開它），
+ *   寄件人佔 41% 寬（左邊從 7%）、收件人佔 38% 寬（從 55%，右邊留 7%）；預設的名字、地址大約 12 個中文字、22 個英文字母才換行。
  */
 const ART_ZONES: Record<'kraft' | 'wax', Record<'from' | 'to', [number, number, number, number]>> = {
   kraft: { from: [13, 23, 46, 26], to: [13, 52, 64, 27] },
-  wax: { from: [13, 25, 30, 37], to: [60, 40, 26, 36] },
+  wax: { from: [7, 62, 41, 20], to: [55, 62, 38, 20] },
 };
 const zonesOf = (env: EnvelopeKind) => (env === 'chinese' ? ZONES.chinese : env === 'card' ? ZONES.card : (env === 'kraft' || env === 'wax') && slowSkin() ? ART_ZONES[env] : ZONES.h);
 /** 信封上「寄件人／收件人」那一塊的位置（佔信封的百分比：左、上、寬、高） */
 export const zoneBox = (env: EnvelopeKind, k: 'from' | 'to'): [number, number, number, number] => zonesOf(env)[k];
+/** 手繪版的牛皮紙、硫酸紙信封：打字的那一塊可以在信封上任意移動、拉寬縮窄（其他信封照舊固定位置） */
+export const boxMovable = (env: EnvelopeKind): boolean => (env === 'kraft' || env === 'wax') && slowSkin();
+/** 打字那一塊現在的位置與寬度：被移動過的用移動過的，沒有就是信封預設的位置 */
+export const envBoxOf = (env: EnvelopeKind, k: 'from' | 'to', b?: EnvBox | null): EnvBox => {
+  if (b) return b;
+  const [x, y, w] = zoneBox(env, k);
+  return { x, y, w };
+};
 
 export interface FrontOpts {
   live?: boolean;
@@ -252,7 +270,7 @@ export function envBackHTML(pk: ViewPkg, r: BackOpts, era: Era): string {
       ? ''
       : r.waxTaken
         ? '<div class="eb-waxmark"></div>'
-        : `<div class="eb-wax" title="按住不放可以撬下來">${era === 'minguo' ? '緘' : '慢'}</div>`;
+        : `<div class="eb-wax">${era === 'minguo' ? '緘' : '慢'}</div>`;
   const skin = pk.env === 'custom' && pk.skin ? `background-image:url(${esc(pk.skin)})` : '';
   return `<div class="envb ev-${pk.env}" style="aspect-ratio:${E.ar};${skin}"><div class="eb-sides"></div>${fl}${wax}</div>`;
 }
@@ -282,20 +300,50 @@ export function paintZones(root: ParentNode | null, pk: Pick<ViewPkg, 'etxt'>): 
     if (!d) return;
     // 有字（打的或手寫的）就不再顯示「收件人／寄件人」的淡灰提示
     z.toggleAttribute('data-has', d.c.length > 0 || d.s.length > 0);
-    const t = $('.ez-t', z);
-    if (t) t.textContent = d.c.join('');
+    const t = $<HTMLElement>('.ez-t', z);
+    if (t) {
+      t.textContent = d.c.join('');
+      // 打字那一塊被移動、調過寬度：字改放在她放的位置（手寫的筆畫不動，還是照原本那一塊的座標）。高度跟著字的行數走
+      const env = z.closest<HTMLElement>('.envf');
+      const moved = d.b && env && (env.classList.contains('ev-kraft') || env.classList.contains('ev-wax'));
+      if (moved) {
+        const zx = parseFloat(z.style.left),
+          zy = parseFloat(z.style.top),
+          zw = parseFloat(z.style.width),
+          zh = parseFloat(z.style.height);
+        t.style.inset = 'auto';
+        t.style.left = ((d.b!.x - zx) / zw) * 100 + '%';
+        t.style.top = ((d.b!.y - zy) / zh) * 100 + '%';
+        t.style.width = (d.b!.w / zw) * 100 + '%';
+        t.style.height = 'auto';
+        t.style.overflow = 'visible';
+      } else {
+        ['inset', 'left', 'top', 'width', 'height', 'overflow'].forEach((p) => t.style.removeProperty(p));
+      }
+    }
     const cv = $<HTMLCanvasElement>('.ez-c', z),
       w = z.clientWidth,
       h = z.clientHeight;
     if (!w || !cv) return;
     const dpr = devicePixelRatio || 1;
-    cv.width = w * dpr;
-    cv.height = h * dpr;
-    cv.style.width = w + 'px';
-    cv.style.height = h + 'px';
+    // 手繪版的牛皮紙、硫酸紙信封：信封上哪裡都能手寫，所以畫布鋪滿整張信封（不是只有這一塊），
+    // 筆畫的座標還是照這一塊的寬度量；畫的時候把原點挪到這一塊的左上角
+    const envEl = z.closest<HTMLElement>('.envf');
+    const wide = !!envEl && slowSkin() && (envEl.classList.contains('ev-kraft') || envEl.classList.contains('ev-wax'));
+    const cw = wide ? envEl.clientWidth : w,
+      ch = wide ? envEl.clientHeight : h,
+      ox = wide ? z.offsetLeft : 0,
+      oy = wide ? z.offsetTop : 0;
+    cv.width = cw * dpr;
+    cv.height = ch * dpr;
+    cv.style.width = cw + 'px';
+    cv.style.height = ch + 'px';
+    cv.style.left = -ox + 'px';
+    cv.style.top = -oy + 'px';
+    cv.dataset.n = String((Number(cv.dataset.n) || 0) + 1); // 重畫過幾次：寫到一半被重畫的話，手寫那邊靠這個知道要補畫
     const c = cv.getContext('2d');
     if (!c) return;
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.setTransform(dpr, 0, 0, dpr, ox * dpr, oy * dpr);
     d.s.forEach((s) => zDraw(c, s, w));
   });
 }

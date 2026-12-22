@@ -2,7 +2,7 @@
  * 「如今也慢」新美術套在原本的頁面上（郵局、櫃台、追蹤、收信、收藏、字紙冢、帳號、條款、管理…）。
  *
  * 組員只畫了封面與書桌；其他頁面的版面與操作不動，只把顏色、字、外框、按鈕換成同一套：
- * 白底＋紙紋、藍墨色、宋體、手繪鉛筆框（窗口.png）、藍色水彩筆觸（语言-单行.png）。
+ * 白底、藍墨色、宋體、手繪鉛筆框（窗口.png）、藍色水彩筆觸（语言-单行.png）。
  * 開關在 <html data-skin="slow">（main.tsx）。規則都寫在 :root[data-skin="slow"] 底下，
  * 拿掉那個屬性就回到原本的樣子。封面、書桌、登入頁是 .nd 自己的樣式（newdesk/），不受這裡影響。
  */
@@ -22,10 +22,9 @@
   --nd-frame:url('/newart/窗口.png');
 }
 
-/* 底：白底＋組員的紙紋；舊的泛黃暗角與顆粒拿掉 */
+/* 底：純白底。她說整站不要紙紋：「纸纹通用正片叠底」那層在所有頁面都拿掉；舊的泛黃暗角（body::before）與顆粒（body::after）也拿掉 */
 :root[data-skin="slow"] body{background:#fff;font-size:16px;line-height:1.75;font-weight:400;color:var(--ink)}
-:root[data-skin="slow"] body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;mix-blend-mode:multiply;opacity:.13;background:url('/newart/纸纹通用正片叠底.png') center/cover no-repeat}
-:root[data-skin="slow"] body::after{display:none}
+:root[data-skin="slow"] body::before,:root[data-skin="slow"] body::after{display:none}
 :root[data-skin="slow"] #root{position:relative;z-index:1}
 :root[data-skin="slow"] :focus-visible{outline:2px dashed #6C78B4;outline-offset:3px}
 :root[data-skin="slow"] ::selection{background:#DDE1F6;color:var(--ink)}
@@ -129,8 +128,8 @@
 :root[data-skin="slow"] :is(.place,.ship,.eo):is(.on,.sel,.active,[aria-pressed="true"],[aria-current="true"],[aria-selected="true"]){border-style:solid;border-color:#6C78B4;background:#F4F5FC}
 :root[data-skin="slow"] .place .d,:root[data-skin="slow"] .ship .no{font-family:var(--display)}
 :root[data-skin="slow"] .map{border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;border-radius:0;background:#fff}
-/* 信紙：原本蓋一層泛黃的舊紙色，改成跟新書桌同一張紙紋 */
-:root[data-skin="slow"] .paper::after{background:url('/newart/纸纹通用正片叠底.png') center/cover no-repeat;opacity:.13;mix-blend-mode:multiply}
+/* 信紙：原本蓋一層泛黃的舊紙色，手繪版不蓋任何紙紋 */
+:root[data-skin="slow"] .paper::after{display:none}
 /* 直排的區塊裡，按鈕不要被拉成整排寬（水彩筆觸會被拉得很長） */
 :root[data-skin="slow"] .btn{align-self:flex-start;justify-self:start}
 
@@ -193,11 +192,16 @@
 :root[data-skin="slow"] .envf.ev-kraft{background:url('/newart/信封-牛.png') center/100% 100% no-repeat;box-shadow:none}
 /* 牛皮紙信封的背面組員沒畫：用同一個紙色加鉛筆邊 */
 :root[data-skin="slow"] .envb.ev-kraft{background:#80725D;box-shadow:inset 0 0 0 3px #3F3A33}
-:root[data-skin="slow"] .envb.ev-wax{background:url('/newart/信封-透.png') center/100% 100% no-repeat;box-shadow:none}
+/* 硫酸紙信封封口的 V：她的圖裡只有透明度比信封身體高一點點（195 對 168），放在白底上看不見。
+   【隨手做的，不算數】她說可以用線拼一個淺一點的 V，要用她那種毛毛躁躁的線：這張 信封-透V线.png 是從她畫的 明信片-中.png 的地址線（她的筆觸，原尺寸、沒有縮放）
+   各剪一段，轉成沿著信封封口兩邊的角度、換成淺靛色，拼成 V（1073×554，跟信封圖同大小，同一個位置：32,110 → 548,268 → 1035,114）。
+   它跟信封圖是同一個圖層：在信紙之上、火漆（z-index:2）之下。不要的話把 --glass-v 改成 none 就整條不見 */
+:root[data-skin="slow"]{--glass-v:url('/newart/信封-透V线.png')}
+:root[data-skin="slow"] .envb.ev-wax{background:var(--glass-v) center/100% 100% no-repeat,url('/newart/信封-透.png') center/100% 100% no-repeat;box-shadow:none}
 /* 硫酸紙信封的正面：信封圖放在最上面一層（半透明），摺好的信在它底下透出來，字、火漆在它上面。
    位置照她的圖：信 561,1124 1006×442；信封 535,1070 1073×554；火漆（壓好的）1017,1280 138×128 */
 :root[data-skin="slow"] .envf.ev-wax{background:none;box-shadow:none;isolation:isolate}
-:root[data-skin="slow"] .envf.ev-wax::before{content:'';position:absolute;inset:0;background:url('/newart/信封-透.png') center/100% 100% no-repeat;pointer-events:none}
+:root[data-skin="slow"] .envf.ev-wax::before{content:'';position:absolute;inset:0;background:var(--glass-v) center/100% 100% no-repeat,url('/newart/信封-透.png') center/100% 100% no-repeat;pointer-events:none}
 :root[data-skin="slow"] .envf.ev-wax .ev-fold{position:absolute;z-index:-1;left:2.423%;top:9.747%;width:93.756%;height:auto;max-width:none;pointer-events:none}
 :root[data-skin="slow"] .ev-waxseal{position:absolute;left:51.4%;top:49.5%;width:12.86%;aspect-ratio:138/128;transform:translate(-50%,-50%);background:url('/newart/火漆1.png') center/contain no-repeat;pointer-events:none;z-index:2}
 :root[data-skin="slow"] .ev-waxseal.pre{background-image:url('/newart/火漆0.png');width:11.28%;aspect-ratio:121/113}
@@ -321,7 +325,9 @@
 :root[data-skin="slow"] .ct-envwrap.ct-env-in{container-type:inline-size;animation:fadeIn .45s ease both}
 /* 看信：信紙照書桌全螢幕的樣子攤開，唯讀，翻到底有一顆「裝進信封」 */
 :root[data-skin="slow"] .ct-read{position:absolute;z-index:30}
-:root[data-skin="slow"] .ct-read-white{position:absolute;inset:1% 1.2% 0;background:#fff}
+:root[data-skin="slow"] .ct-read-white{position:absolute;inset:1.8% 1.5% 0 1.2%;background:#fff}
+:root[data-skin="slow"] .nd.nd-sent{background:rgba(255,255,255,.78)}
+:root[data-skin="slow"] .ct-stage.ct-bare{background:none}
 :root[data-skin="slow"] .ct-read-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;max-width:none}
 :root[data-skin="slow"] .ct-read-content{position:absolute;inset:3%;overflow:hidden;clip-path:inset(0);z-index:1}
 :root[data-skin="slow"] .ct-read-doc{cursor:default}
@@ -335,6 +341,24 @@
 :root[data-skin="slow"] .ez.on{outline:none;background:none}
 /* 在信封上直接改字（像手機上點圖片上的文字框）：疊在那一塊上，字型字級跟信封上的字一樣 */
 :root[data-skin="slow"] textarea.ct-etext{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:1px 3px;border:0;outline:0!important;resize:none;background:transparent;color:#1E2A3A;font-weight:400;line-height:1.45;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:#6072bf;border-radius:0;box-shadow:none}
+/* 信封上打地址：編輯中（點進去）有一圈看得到的框，框就是這一塊能寫的範圍。框用 outline 畫，不佔位置。【隨手做的，不算數】顏色線寬她看過才算 */
+:root[data-skin="slow"] textarea.ct-etext:focus{outline:2px solid rgba(96,114,191,.95)!important;outline-offset:3px;box-shadow:0 0 0 1px rgba(255,255,255,.75)}
+/* 手繪版牛皮紙、硫酸紙信封：打字的那一塊用一個外框包著，四條邊可以拖（上下邊、四個角＝移動，左右邊＝調寬度）。
+   拖的熱區在框外 10px 到框內 4px，平時看不見，只有游標變形（移動、左右箭頭）。高度跟著字的行數走。
+   【隨手做的，不算數】她要的是能移動、能調寬度；邊的畫法與游標她看過才算 */
+/* 信封上顯示的字跟打字框裡的換行方式一樣（英文單字不從中間斷開，太長的才硬斷）：不然打的時候和放開之後換行位置不同 */
+:root[data-skin="slow"] :is(.envf.ev-kraft,.envf.ev-wax) .ez .ez-t{word-break:normal;overflow-wrap:anywhere}
+:root[data-skin="slow"] .ct-ebox{position:absolute;z-index:6}
+:root[data-skin="slow"] .ct-ebox textarea.ct-etext{position:relative;display:block;width:100%;min-height:3.2em;font-size:3cqw}
+:root[data-skin="slow"] .ct-eh{position:absolute;z-index:7;touch-action:none;background:transparent}
+:root[data-skin="slow"] .ct-eh-t{left:6px;right:6px;top:-10px;height:14px;cursor:move}
+:root[data-skin="slow"] .ct-eh-b{left:6px;right:6px;bottom:-10px;height:14px;cursor:move}
+:root[data-skin="slow"] .ct-eh-l{left:-10px;top:6px;bottom:6px;width:14px;cursor:ew-resize}
+:root[data-skin="slow"] .ct-eh-r{right:-10px;top:6px;bottom:6px;width:14px;cursor:ew-resize}
+:root[data-skin="slow"] .ct-eh-tl{left:-10px;top:-10px;width:14px;height:14px;cursor:move}
+:root[data-skin="slow"] .ct-eh-tr{right:-10px;top:-10px;width:14px;height:14px;cursor:move}
+:root[data-skin="slow"] .ct-eh-bl{left:-10px;bottom:-10px;width:14px;height:14px;cursor:move}
+:root[data-skin="slow"] .ct-eh-br{right:-10px;bottom:-10px;width:14px;height:14px;cursor:move}
 :root[data-skin="slow"] textarea.ct-etext-from{font-size:2.8cqw}
 :root[data-skin="slow"] textarea.ct-etext-to{font-size:4cqw}
 /* 牛皮紙、硫酸紙：寄件人、收件人字級、行距完全一樣（兩種信封都一樣），文字一律靠左 */
@@ -360,6 +384,9 @@
 .cf-box{position:relative}
 .flipcard .sidef.cf-side{background:none;box-shadow:none}
 .cf-frame{position:absolute;inset:0;width:100%;height:100%;max-width:none;pointer-events:none}
+/* 明信片翻到另一面：純白，只留她描邊最外面那一圈（evenodd 挖掉裡面的分隔線、郵票框、地址線），不另外畫東西 */
+.cf-white{position:absolute;inset:.8% .6%;background:#fff}
+.cf-ring{clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,3% 4.6%,97% 4.6%,97% 95.4%,3% 95.4%,3% 4.6%)}
 .cf-content{position:absolute;inset:0;overflow:hidden;clip-path:inset(0)}
 .cf-doc{position:absolute;left:0;top:0;width:1200px;height:756px;transform-origin:0 0;isolation:isolate}
 .cf-host{position:absolute;left:0;top:0}
@@ -371,3 +398,11 @@
 .ev-blank :is(.type-layer,.pc-side,.ink-layer,.scan){display:none}
 /* 太窄放不下桌面圖的時候（直拿的手機）：照舊一項一項往下排，上面留位置給回封面 */
 @media (max-width:559px),(max-height:349px){:root[data-skin="slow"] .ct-full .ct-table{padding:64px 12px 28px}}
+
+/* 快轉（開發用）：右下角的生日蛋糕線條圖示，只有後端開了開發路由才會出現。【隨手做的，不算數】位置是程式放的 */
+.ff-fab{position:fixed;right:12px;bottom:12px;z-index:90;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.ff-btn{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:#303b66;cursor:pointer}
+.ff-btn:hover{color:#6072bf}
+.ff-menu{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+details.ff>summary:has(svg){display:inline-flex;align-items:center;line-height:0}

@@ -15,7 +15,7 @@ resources:
 images:
   - name: REGISTRY/manxin
     newName: manxin
-    newTag: "k3d-1222e"
+    newTag: "k3d-1223a"
 patches:
   - path: config.yaml
   - target: { kind: Deployment, name: manxin-api }

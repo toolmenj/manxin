@@ -1,4 +1,4 @@
-/** 到郵局櫃台、櫃台操作、寄出前條件 */
+/** 到櫃台、櫃台操作、寄出前條件 */
 import { isValidTrackNo } from '@manxin/engine';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { draft, json, makeApp, type TestApp } from './helpers.ts';
@@ -11,7 +11,7 @@ beforeAll(async () => {
 });
 afterAll(() => t.close());
 
-describe('把信拿到郵局櫃台：不用選地點、不用等', () => {
+describe('把信拿到櫃台：不用選地點、不用等', () => {
   it('GET /time 回伺服器時間', async () => {
     const r = json(await t.req('GET', '/time'));
     expect(r.tz).toBe('Asia/Taipei');
@@ -92,6 +92,31 @@ describe('櫃台', () => {
     expect((await t.req('DELETE', `/letters/${id}/counter/envelope-text`, me)).statusCode).toBe(404);
   });
 
+  it('信封上打字那一塊的位置：追加一筆、只認最後一筆；不在信封裡、缺欄位都擋掉；同時給字和位置也擋掉', async () => {
+    const a = await P('envelope-text', { zone: 'to', box: { x: 20, y: 55, w: 40 } });
+    expect(a.statusCode).toBe(201);
+    expect(json(a).etxt.to.b).toEqual({ x: 20, y: 55, w: 40 });
+    expect(json(a).etxt.from.b).toBeUndefined();
+    // 再追加一筆：以最後一筆為準；字與筆畫不受影響
+    const b = json(await P('envelope-text', { zone: 'to', box: { x: 10.123, y: 60, w: 33.3333 } }));
+    expect(b.etxt.to.b).toEqual({ x: 10.12, y: 60, w: 33.33 });
+    expect(b.etxt.to.c.join('')).toBe('小雯 收');
+    // 同一個 opId 重送不重複寫
+    const oid = '11111111-1111-4111-8111-111111111111';
+    await P('envelope-text', { zone: 'from', box: { x: 5, y: 5, w: 30 }, opId: oid });
+    await P('envelope-text', { zone: 'from', box: { x: 50, y: 50, w: 30 }, opId: oid });
+    expect(json(await t.req('GET', `/letters/${id}/counter`, me)).etxt.from.b).toEqual({ x: 5, y: 5, w: 30 });
+    // 不在信封裡
+    for (const box of [{ x: -1, y: 10, w: 30 }, { x: 80, y: 10, w: 30 }, { x: 10, y: 120, w: 30 }, { x: 10, y: 10, w: 3 }]) {
+      const r = await P('envelope-text', { zone: 'to', box });
+      expect(r.statusCode).toBe(422);
+      expect(json(r).error.code).toBe('INVALID_OP');
+    }
+    expect((await P('envelope-text', { zone: 'to', box: { x: 10, y: 10 } })).statusCode).toBe(400);
+    expect((await P('envelope-text', { zone: 'to', text: '字', box: { x: 10, y: 10, w: 30 } })).statusCode).toBe(400);
+    expect(json(await t.req('GET', `/letters/${id}/counter`, me)).etxt.to.b).toEqual({ x: 10.12, y: 60, w: 33.33 });
+  });
+
   it('放進信封（不用自己摺）；封口；郵票貼一次就鎖定', async () => {
     expect(json(await P('seal')).error.code).toBe('INVALID_STATE');
     expect(json(await P('insert')).inserted).toBe(true);
@@ -113,6 +138,7 @@ describe('櫃台', () => {
     expect(r.statusCode).toBe(201);
     const s = json(r);
     expect(isValidTrackNo(s.no)).toBe(true);
+    expect(s.no).toMatch(/^RR\d{9}SS$/);
     expect(s.state).toBe('transit');
     expect(s.deliverAt).toBeNull(); // 送達前不透露確切時間
     expect(s.calc).toBeNull(); // 計算明細也一樣，送達後才給
@@ -122,7 +148,7 @@ describe('櫃台', () => {
     const tr = json(await t.req('GET', `/track/${s.no}`));
     expect(tr.state).toBe('transit');
     expect(JSON.stringify(tr)).not.toContain('wen@example.org');
-    expect((await t.req('GET', `/track/RR000000000TW`)).statusCode).toBe(404);
+    expect((await t.req('GET', `/track/RR000000000SS`)).statusCode).toBe(404);
   });
 });
 
@@ -143,7 +169,6 @@ describe('明信片', () => {
     await t.req('POST', `/letters/${id}/counter/stamp`, me, { x: 0.9, y: 0.1, r: 0 });
     const s = json(await t.req('POST', `/letters/${id}/post`, me));
     expect(s.box).toBe('red');
-
   });
 
   it('地址寫在哪一面：預設還沒選；可以選這面或另一面，選了照樣寄得出去；信封類不能選', async () => {

@@ -15,6 +15,8 @@ describe('寄出前條件與信封鎖定', () => {
     ['什麼都還沒做', {}, ['ADDRESS', 'INSERT', 'STAMP']],
     ['放進去但沒封口', { addrOk: true, inserted: true }, ['SEAL', 'STAMP']],
     ['都好了（郵戳可以不蓋）', { addrOk: true, inserted: true, sealed: true, stampPos: { x: 0.8, y: 0.2, r: 2 } }, []],
+    ['硫酸紙信封：不貼郵票，封好（火漆）就能寄', { env: 'wax' as EnvelopeKind, addrOk: true, inserted: true, sealed: true }, []],
+    ['硫酸紙信封：還沒壓火漆', { env: 'wax' as EnvelopeKind, addrOk: true, inserted: true }, ['SEAL']],
     ['明信片：不用信封', { env: 'card' as EnvelopeKind, inserted: true, sealed: true, addrOk: true }, ['STAMP']],
   ] as const)('%s', (_l, over, want) => {
     expect(missing({ ...base, ...over })).toEqual(want);

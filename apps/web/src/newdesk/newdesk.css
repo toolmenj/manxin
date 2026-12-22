@@ -115,3 +115,6 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 /* 換頁前先載好這一頁的圖（newdesk/preload.ts）：第一次進站只有白底與頂上一條細進度線；載的時候游標變成等待 */
 .nd-boot{position:fixed;inset:0;z-index:5;background:#fff;cursor:progress}
 .nd-loadbar{position:fixed;left:0;top:0;height:3px;background:#6072bf;transition:width .25s ease;z-index:2000;pointer-events:none}
+
+/* 抽屜裡取下來收藏的附件照片 */
+.cphoto{display:block;max-width:100px;max-height:100px;object-fit:contain}

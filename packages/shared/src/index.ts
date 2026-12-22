@@ -1,5 +1,5 @@
 /**
- * 前後端共用型別（API 的輸入與輸出）。時間一律是 epoch 毫秒；顯示時由前端轉成臺北時間、民國紀年。
+ * 前後端共用型別（API 的輸入與輸出）。時間一律是 epoch 毫秒；顯示時由前端轉成使用者所在時區、公曆紀年。
  */
 import type {
   Cell,
@@ -69,7 +69,7 @@ export {
 import type { SheetOp as EngineSheetOp } from '@manxin/engine/sheet';
 
 /** 內建字型（前端 FONTS 的鍵）。伺服器只接受這幾個，或自己上傳的 f:<id> */
-export const BUILTIN_FONTS = ['typewriter', 'lead', 'ming', 'kai', 'song'] as const;
+export const BUILTIN_FONTS = ['typewriter', 'lead', 'ming', 'kai', 'song', 'hei'] as const;
 export type BuiltinFont = (typeof BUILTIN_FONTS)[number];
 
 /* ---------- 錯誤 ---------- */
@@ -203,7 +203,7 @@ export interface LetterDTO {
   status: LetterStatus;
   env: EnvAddress;
   sheet: SheetDTO;
-  /** 謄抄後留在桌邊、還沒處理的舊信紙 */
+  /** 謄寫後留在桌邊、還沒處理的舊信紙 */
   refs: SheetDTO[];
   attachments: AttachmentDTO[];
   frontAttachmentId: string | null;
@@ -244,9 +244,18 @@ export interface TripDTO {
 /** 明信片的地址寫在哪一面：front＝信的這一面，back＝另一面（空白、同樣外框） */
 export type CardSide = 'front' | 'back';
 
+/** 信封上打字的那一塊的位置與寬度（佔信封的百分比：左、上、寬）。高度跟著字的行數走。沒有這個欄位＝照信封預設的位置 */
+export interface EnvBox {
+  x: number;
+  y: number;
+  w: number;
+}
+
 export interface EnvelopeText {
   c: string[];
   s: Stroke[];
+  /** 這一塊被移動、調過寬度之後的位置；舊資料沒有，一律當沒有 */
+  b?: EnvBox;
 }
 
 export interface CounterDTO {
@@ -266,7 +275,7 @@ export interface CounterDTO {
   addrOk: boolean;
   etxt: { from: EnvelopeText; to: EnvelopeText };
   emode: WriteMode;
-  /** 明信片的地址寫在哪一面；null＝還沒選。信封類一律 null；舊資料沒有這個欄位也當 null */
+  /** 明信片的地址寫在哪一面：front＝信的這一面，back＝另一面（空白、同樣外框）；null＝還沒選。信封類一律 null；舊資料沒有這個欄位也當 null */
   cardSide: CardSide | null;
   missing: MissingCode[];
 }
@@ -368,6 +377,8 @@ export interface CollectionDTO {
   letters: { no: string; fromName: string; at: number }[];
   stamps: { no: string; stamp: StampId; stampAttachmentId: string | null; fromName: string; at: number }[];
   waxes: { no: string; fromName: string; at: number }[];
+  /** 從信上取下來收藏的附件 */
+  photos: { no: string; attachmentId: string; fromName: string; at: number }[];
 }
 
 /* ---------- 書寫操作（只有追加） ---------- */
@@ -375,7 +386,7 @@ export interface CollectionDTO {
 /**
  * 每個追加請求都可以帶：
  * - seq：客戶端認為目前的追加次數，不一致回 409 SEQ_CONFLICT
- * - sheetId：客戶端認為目前的信紙，換過紙（謄抄）回 409 SHEET_CHANGED
+ * - sheetId：客戶端認為目前的信紙，換過紙（謄寫）回 409 SHEET_CHANGED
  * - opId：客戶端產生的 UUID。同一張信紙上已經有這個 opId 就不再寫一次，直接回目前的信紙（200）——回應遺失後重送不會重複
  */
 /**

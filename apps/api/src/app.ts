@@ -149,7 +149,7 @@ export async function buildApp(o: BuildOptions): Promise<FastifyInstance> {
       return reply.status(e.statusCode).send({ error: { code: 'BAD_REQUEST', message: e.message ?? '請求不正確', details: { fastify: e.code } } });
     }
     req.log.error({ err }, 'unhandled error');
-    return reply.status(500).send({ error: { code: 'INTERNAL', message: '伺服器出了點問題' } });
+    return reply.status(500).send({ error: { code: 'INTERNAL', message: '出了點問題，等一下再試' } });
   });
 
   // Kubernetes 探針：healthz 只看程序活著；readyz 也檢查資料庫（連不上就先不要分流量進來）
@@ -243,14 +243,14 @@ export async function buildApp(o: BuildOptions): Promise<FastifyInstance> {
 /** 需要登入的路由用 */
 export async function requireUser(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (!req.user) {
-    await reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: '請先登入' } });
+    await reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: '先登入' } });
   }
 }
 
 /** 要正式登入（有信箱）才能用的路由：暫時帳號（D-056）只能寫信，去郵局、寄信、收信、帳號設定都擋下來 */
 export async function requireMember(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (!req.user) {
-    await reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: '請先登入' } });
+    await reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: '先登入' } });
   } else if (req.user.guest) {
     await reply.status(403).send({ error: { code: 'LOGIN_REQUIRED', message: '這一步要先用信箱登入' } });
   }

@@ -1,4 +1,4 @@
-/** 郵局櫃台、投郵筒 */
+/** 櫃台、投郵筒 */
 import type { FastifyInstance } from 'fastify';
 import { requireMember, user } from '../app.ts';
 import {
@@ -17,7 +17,7 @@ import {
   type CounterPatch,
 } from '../services/counter.ts';
 import { postLetter } from '../services/shipments.ts';
-import { enm, obj, posSchema, str, strokeSchema, uuidParam } from './schemas.ts';
+import { enm, num, obj, posSchema, str, strokeSchema, uuidParam } from './schemas.ts';
 
 type IdP = { Params: { id: string } };
 const uuidOrNull = { type: ['string', 'null'], pattern: '^[0-9a-fA-F-]{36}$' };
@@ -28,7 +28,7 @@ export async function postRoutes(app: FastifyInstance) {
   await app.register(async (r) => {
     r.addHook('preHandler', requireMember);
 
-    /** 把信拿到郵局櫃台：不用選地點、不用等（D-076） */
+    /** 把信拿到櫃台：不用選地點、不用等（D-076） */
     r.post<IdP & { Body?: { box?: 'green' | 'red' } }>(
       '/letters/:id/trip',
       { schema: { params: uuidParam(), body: { ...obj({ box: enm('green', 'red') }), nullable: true } } },
@@ -73,12 +73,21 @@ export async function postRoutes(app: FastifyInstance) {
       confirmAddress(ctx, user(req).id, req.params.id),
     );
 
-    r.post<IdP & { Body: { zone: 'from' | 'to'; text?: string; stroke?: never; opId?: string } }>(
+    r.post<IdP & { Body: { zone: 'from' | 'to'; text?: string; stroke?: never; box?: { x: number; y: number; w: number }; opId?: string } }>(
       '/letters/:id/counter/envelope-text',
       {
         schema: {
           params: uuidParam(),
-          body: obj({ zone: enm('from', 'to'), text: str({ minLength: 1, maxLength: 400 }), stroke: strokeSchema, opId: str({ pattern: '^[0-9a-fA-F-]{36}$' }) }, ['zone']),
+          body: obj(
+            {
+              zone: enm('from', 'to'),
+              text: str({ minLength: 1, maxLength: 400 }),
+              stroke: strokeSchema,
+              box: obj({ x: num(), y: num(), w: num() }, ['x', 'y', 'w']),
+              opId: str({ pattern: '^[0-9a-fA-F-]{36}$' }),
+            },
+            ['zone'],
+          ),
         },
       },
       async (req, reply) => reply.status(201).send(await appendEnvelope(ctx, user(req).id, req.params.id, req.body)),

@@ -99,7 +99,7 @@ describe('plan：送達時間', () => {
       // 事件依時間排序，最後一筆是投遞
       const ts = p.events.map((e) => e.t);
       expect([...ts].sort((a, b) => a - b)).toEqual(ts);
-      expect(p.events.at(-1)!.tx).toBe('已投遞至收件人電子信箱');
+      expect(p.events.at(-1)!.tx).toBe('已投遞至收件人信箱');
     }
   });
 

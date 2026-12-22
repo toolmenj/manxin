@@ -3,7 +3,6 @@
  * 配色取自封面與書桌：墨色 #292f48、藍墨 #555eaa／#4b5598、淡藍底 #eef0fb、說明字 #555b78。
  */
 .nd-page{background:#fff}
-.nd-page-texture{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply;opacity:.13;pointer-events:none;max-width:none}
 /* 回封面：跟書桌上那一顆同樣的位置（49,31）和大小（92 × 83），照畫面縮放；太小的螢幕至少 34px */
 .nd-object.nd-page-home{left:max(10px,env(safe-area-inset-left),calc((100vw - var(--nd-u) * 2717) / 2 + var(--nd-u) * 49));top:max(10px,env(safe-area-inset-top),calc((100dvh - var(--nd-u) * 1698) / 2 + var(--nd-u) * 31));width:max(34px,calc(var(--nd-u) * 92));height:auto;aspect-ratio:92/83;z-index:20}
 .nd-page-scroll{position:absolute;inset:0;overflow:auto;display:grid;place-items:center;padding:76px 16px 40px}

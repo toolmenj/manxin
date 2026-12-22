@@ -1,19 +1,19 @@
 /**
- * 郵局櫃台，三個步驟（使用者決定，2026-11-25）：1 確認地址 → 2 裝進信封 → 3 拖進郵筒。
+ * 櫃台，三個步驟（使用者決定，2026-11-25）：1 確認地址 → 2 裝進信封 → 3 拖進郵筒。
  * - 信封、郵票、郵戳章：點一下換下一種；也可以上傳自己的圖（小按鈕）。
  * - 「裝進信封」一次做完：把信放進去、封口（D-076：不用自己摺，也沒有塞不進去）。
  * - 郵票、郵戳可以自己拖到信封上想要的位置；沒貼郵票就投，會先幫忙貼在右上角。
  * - 信封上寫字是選填。
  * 每個動作都先送到後端，伺服器說了算；動畫只是表現。
  */
-import type { CounterDTO, EnvAddress, EnvelopeKind, LetterDTO, MailboxColor, PostmarkId, StampId, Stroke, TripDTO } from '@manxin/shared';
+import type { CounterDTO, EnvAddress, EnvBox, EnvelopeKind, LetterDTO, MailboxColor, PostmarkId, StampId, Stroke, TripDTO } from '@manxin/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { api, attachmentUrl, isApiError, type CardSide } from '../api/client.ts';
 import { WinFrame } from '../components/common.tsx';
 import { Confirm } from '../components/DeskModals.tsx';
-import { ART_ENVS, ART_STAMPS, ENVS, envBackHTML, envFrontHTML, mountCardFace, paintZones, PMS, rubberSVG, sideOf, slowSkin, STAMPS, stampArt, zDraw, zoneBox, type ViewPkg } from '../lib/art.ts';
+import { ART_ENVS, ART_STAMPS, boxMovable, ENVS, envBackHTML, envBoxOf, envFrontHTML, mountCardFace, paintZones, PMS, rubberSVG, sideOf, slowSkin, STAMPS, stampArt, zDraw, zoneBox, type ViewPkg } from '../lib/art.ts';
 import { dragPiece } from '../lib/drag.ts';
 import { readImg, toJpeg } from '../lib/image.ts';
 import { ownSheet } from '../lib/letters.ts';
@@ -55,7 +55,7 @@ const pct = (name: string): React.CSSProperties => {
   return { left: (m.x / 27.17).toFixed(2) + '%', top: (m.y / 16.98).toFixed(2) + '%', width: (m.w / 27.17).toFixed(2) + '%', height: (m.h / 16.98).toFixed(2) + '%' };
 };
 
-const MISSING_LABEL: Record<string, string> = { ADDRESS: '確認地址', INSERT: '把信放進信封', SEAL: '封口', STAMP: '貼郵票' };
+const MISSING_LABEL: Record<string, string> = { ADDRESS: '確認地址', INSERT: '裝進信封', SEAL: '封口', STAMP: '貼郵票' };
 
 export function counterPkg(c: CounterDTO): ViewPkg {
   return {
@@ -107,6 +107,17 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
   const [typed, setTyped] = useState<{ from: string | null; to: string | null }>({ from: null, to: null });
   /** 正在信封上直接改字的那一塊 */
   const [editing, setEditing] = useState<'from' | 'to' | null>(null);
+  /** 信封上打字的那兩塊被移動、調過寬度之後的位置（牛皮紙、硫酸紙）。沒動過就是 null＝信封預設的位置；寄出前才一起寫給後端 */
+  const [boxes, setBoxes] = useState<{ from: EnvBox | null; to: EnvBox | null }>({ from: null, to: null });
+  const boxesRef = useRef(boxes);
+  boxesRef.current = boxes;
+  /** 正在拖框的邊：拖的時候字框不能因為失去焦點就收掉 */
+  const boxDrag = useRef(false);
+  // 換了信封，上一種信封上的位置就不算了
+  const envNow = c?.env;
+  useEffect(() => {
+    setBoxes({ from: null, to: null });
+  }, [envNow]);
   const etextRef = useRef<HTMLTextAreaElement>(null);
   const posting = useRef(false);
   const envDown = useRef<{ x: number; y: number } | null>(null);
@@ -181,7 +192,9 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     if (!c) return null;
     if (!art) return c.etxt;
     const one = (k: 'from' | 'to') => {
-      const d = c.etxt[k];
+      const d0 = c.etxt[k];
+      // 被移動、調過寬度的位置：沒寄出前用畫面上的，寄出後用後端記的
+      const d = boxMovable(c.env) && boxes[k] ? { ...d0, b: boxes[k]! } : d0;
       // 打字：確認過地址、離開填寫視窗之後，才把名字、地址放到信封上（什麼都還沒填、還沒確認之前，信封上是空的）。
       // 明信片還要等選好寫在哪一面才放（放在信的這一面會跟信的字重在一起）。名字、地址可以只留在系統裡：信封上的字清空就不印
       if (c.emode !== 'type' || d.c.length || !c.addrOk || (c.env === 'card' && !sideOf(c))) return d;
@@ -237,16 +250,40 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     envDown.current = { x: e.clientX, y: e.clientY };
     const z = (e.target as HTMLElement).closest<HTMLElement>('.ez');
     if (art) {
-      // 手寫：地址確認之後，直接在收件人、寄件人那一塊上寫
-      if (z && cc.emode === 'hand' && cc.addrOk) {
-        e.preventDefault();
-        e.stopPropagation();
-        handStroke(z, e.nativeEvent);
-        return;
+      // 手寫：地址確認之後，信封上哪裡都能寫（不限收件人、寄件人那兩塊）。
+      // 筆畫記在離起筆處最近的那一塊上（後端只認 from／to），座標照那一塊量，超出那一塊的範圍也沒關係。
+      // 寄出照舊：點對鉤，或在打字模式下拖信封進郵筒。
+      const envEl = (e.target as HTMLElement).closest<HTMLElement>('.envf');
+      if (envEl && cc.emode === 'hand' && cc.addrOk) {
+        const zs = $$<HTMLElement>('.ez', envEl);
+        const near = zs.reduce<{ el: HTMLElement; d: number } | null>((best, el) => {
+          const r = el.getBoundingClientRect();
+          const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+          return !best || d < best.d ? { el, d } : best;
+        }, null);
+        if (near) {
+          e.preventDefault();
+          e.stopPropagation();
+          handStroke(near.el, e.nativeEvent);
+          return;
+        }
       }
       if (e.button > 0 || editing) return;
       // 地址還沒確認：點一下是打開填寫視窗（onClick）；確認了才拖得動
-      if (cc.missing.some((m) => m !== 'STAMP')) return;
+      if (cc.missing.some((m) => m !== 'STAMP')) {
+        // 信還沒裝好、封好的時候信封拖不動，但打字模式下點信封上的字，照樣是改那一塊（改字、移動、調寬度）
+        const tz = z?.dataset.z as 'from' | 'to' | undefined;
+        if (tz && cc.emode === 'type' && cc.addrOk) {
+          const sx = e.clientX,
+            sy = e.clientY;
+          const up = (ev: PointerEvent) => {
+            window.removeEventListener('pointerup', up);
+            if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) onEnvTap(tz);
+          };
+          window.addEventListener('pointerup', up);
+        }
+        return;
+      }
       dragEnvelope(e, z?.dataset.z as 'from' | 'to' | undefined);
       return;
     }
@@ -271,29 +308,54 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     dragEnvelope(e);
   };
 
+  /** 信封上寫了、後端還沒回覆的筆畫 */
+  const unsentInk = useRef<{ k: 'from' | 'to'; s: Stroke }[]>([]);
   const handStroke = (z: HTMLElement, e: PointerEvent) => {
     const k = z.dataset.z as 'from' | 'to';
-    const cv = $<HTMLCanvasElement>('.ez-c', z),
-      r = z.getBoundingClientRect(),
-      w = r.width,
-      ctx = cv?.getContext('2d');
-    z.setPointerCapture?.(e.pointerId);
+    const r = z.getBoundingClientRect(),
+      w = r.width;
+    // 信封隨時可能重畫（上一筆的回覆到了、換掉裡面的元素），所以畫布每次現找，放開筆也聽整個視窗，不聽這一塊
+    const canvas = () => $<HTMLCanvasElement>(`.ez[data-z="${k}"] .ez-c`, envRef.current ?? document);
     const s: Stroke = { pen: prefs.pen.pen, color: prefs.pen.color, pts: [[(e.clientX - r.left) / w, (e.clientY - r.top) / w, e.pressure || 0.5]] };
+    let last = canvas(),
+      seen = last?.dataset.n;
     const mv = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       s.pts.push([(ev.clientX - r.left) / w, (ev.clientY - r.top) / w, ev.pressure || 0.5]);
-      if (ctx) zDraw(ctx, { ...s, pts: s.pts.slice(-2) }, w);
+      const cv = canvas(),
+        ctx = cv?.getContext('2d');
+      if (cv && ctx) {
+        // 信封重畫過：這一筆已經寫的部分被清掉了，整筆補畫回來
+        const redrawn = cv !== last || cv.dataset.n !== seen;
+        last = cv;
+        seen = cv.dataset.n;
+        zDraw(ctx, redrawn ? s : { ...s, pts: s.pts.slice(-2) }, w);
+      }
       if (art) sfx('write');
     };
-    const upf = () => {
-      z.removeEventListener('pointermove', mv);
-      z.removeEventListener('pointerup', upf);
+    const upf = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      window.removeEventListener('pointermove', mv);
+      window.removeEventListener('pointerup', upf);
+      window.removeEventListener('pointercancel', upf);
       s.pts = s.pts.slice(0, 5000).map((q) => q.map((v) => Math.round(v * 1e4) / 1e4) as [number, number, number]);
+      unsentInk.current = [...unsentInk.current, { k, s }];
       const cc = cRef.current;
       if (cc) setC({ ...cc, etxt: { ...cc.etxt, [k]: { ...cc.etxt[k], s: [...cc.etxt[k].s, s] } } });
-      void run(() => api.envelopeStroke(id, k, s)).then((r2) => r2 && setC(r2));
+      void run(() => api.envelopeStroke(id, k, s)).then((r2) => {
+        unsentInk.current = unsentInk.current.filter((x) => x.s !== s);
+        // 回覆裡沒有後面還在排隊的筆畫：補上去，不然畫面會閃掉
+        const base = r2 ?? cRef.current;
+        if (!base) return;
+        const etxt = { ...base.etxt };
+        if (r2) for (const x of unsentInk.current) etxt[x.k] = { ...etxt[x.k], s: [...etxt[x.k].s, x.s] };
+        else etxt[k] = { ...etxt[k], s: etxt[k].s.filter((x) => x !== s) }; // 沒寫進去（已經跳提醒）：畫面上也拿掉
+        setC({ ...base, etxt });
+      });
     };
-    z.addEventListener('pointermove', mv);
-    z.addEventListener('pointerup', upf);
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', upf);
+    window.addEventListener('pointercancel', upf);
   };
 
   /* ---------- 點一下換下一種 ---------- */
@@ -391,6 +453,8 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
   const dropInBox = async (g: HTMLElement): Promise<boolean> => {
     const pbx = $('#ctBox .pbx');
     if (!pbx || !$('#ctBox .slit')) return false;
+    // 信封上剛寫的筆畫可能還在路上：等送完再寄，不然會漏掉
+    await queue.current;
     // 硫酸紙信封：火漆沒壓好不能投；不貼郵票（舊版後端還要求有郵票時，才在畫面上看不到的地方補一張，免得寄不出去）
     const c0 = cRef.current;
     if (c0?.env === 'wax' && !c0.sealed) {
@@ -411,14 +475,26 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     const cc = cRef.current;
     if (art && cc?.emode === 'type') {
       for (const k of ['to', 'from'] as const) {
-        if (cc.etxt[k].c.length) continue;
-        const txt = Array.from(textOfRef.current(k)).slice(0, 200).join('');
-        if (!txt.trim()) continue;
-        try {
-          await api.envelopeText(id, k, txt);
-        } catch (err) {
-          toast((err as Error).message);
-          return false;
+        if (!cc.etxt[k].c.length) {
+          const txt = Array.from(textOfRef.current(k)).slice(0, 200).join('');
+          if (!txt.trim()) continue;
+          try {
+            await api.envelopeText(id, k, txt);
+          } catch (err) {
+            toast((err as Error).message);
+            return false;
+          }
+        }
+        // 這一塊被移動、調過寬度：位置也寫給後端（只認最後一筆）
+        const bx = boxesRef.current[k];
+        const old = cc.etxt[k].b;
+        if (bx && boxMovable(cc.env) && !(old && old.x === bx.x && old.y === bx.y && old.w === bx.w)) {
+          try {
+            await api.envelopeBox(id, k, bx);
+          } catch (err) {
+            toast((err as Error).message);
+            return false;
+          }
         }
       }
     }
@@ -563,7 +639,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
       held,
       async (cx, _cy, g, px, ppy) => {
         if (isTap(down, px, ppy)) {
-          if (!wax) nextPm();
+          if (!wax && !art) nextPm(); // 手繪版的郵戳固定（日期），點一下不換
           return false;
         }
         if (wax) {
@@ -710,14 +786,14 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     }
     if (ev) void anim(ev, [{ scale: '1' }, { scale: '1.02' }, { scale: '1' }], { d: 300 });
     setC(await fresh(n));
-    if (!art) toast('放進去了。');
+    if (!art) toast('裝進去了。');
   };
 
   const sealEnv = async () => {
     const cc = cRef.current;
     if (!cc) return;
     if (!cc.inserted) {
-      toast('信還沒放進信封。');
+      toast('信還沒裝進信封。');
       return;
     }
     if (cc.sealed) return;
@@ -730,7 +806,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     }
     const host = envRef.current!;
     // 手繪版：信封翻面、封舌蓋上、撕條淡入這些是程式畫的動畫，組員不要。
-    // 只留她畫的圖——火漆被印章壓一下；其餘（翻到背面、翻回正面）直接淡入淡出換畫面。
+    // 只留她畫的圖——火漆被印章壓一下。
     const art = slowSkin();
     // 硫酸紙信封（手繪版）：不翻面，火漆直接壓在正面中央（她的圖正面、背面是同一張，火漆在封舌尖端）
     const waxFront = art && cc.env === 'wax';
@@ -743,16 +819,15 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
         wx = el('span', 'ev-waxseal pre');
         face.append(wx);
       }
-    } else {
-      if (art) await anim(host, [{ opacity: 1 }, { opacity: 0 }], { d: 140 });
-      else await anim(host, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
+    } else if (!art) {
+      // 手繪版的牛皮紙不翻面：背面是程式畫的，組員不要；而且封口途中確認地址的話，畫面會停在背面換不回來
+      await anim(host, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
       host.innerHTML = envBackHTML(counterPkg(cc), {}, prefs.era);
       flap = $('.eb-flap', host);
       strip = $('.eb-strip', host);
       wx = $('.eb-wax', host);
       if (wx) wx.style.opacity = '0';
-      if (art) await anim(host, [{ opacity: 0 }, { opacity: 1 }], { d: 140 });
-      else await anim(host, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 440, e: 'cubic-bezier(.1,.5,.3,1)' });
+      await anim(host, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 440, e: 'cubic-bezier(.1,.5,.3,1)' });
     }
     if (!art && flap) await anim(flap, [{ transform: 'scaleY(-1)', opacity: 0.4 }, { transform: 'scaleY(1.03)', opacity: 1, offset: 0.8 }, { transform: 'none', opacity: 1 }], { d: 900, e: INOUT });
     if (!art && strip) await anim(strip, [{ opacity: 0.3, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { d: 600 });
@@ -789,20 +864,16 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
       if (shelf) shelf.style.visibility = '';
       if (!art) await anim(wx, [{ transform: 'scale(.9)' }, { transform: 'none' }], { d: 320 });
     }
-    if (waxFront) {
-      // 畫面上的火漆已經是壓好的樣子，換成正式的畫面（同一個位置）就好，不再淡出淡入
+    if (art) {
+      // 手繪版一直是正面（火漆已經是壓好的樣子），換成正式的畫面就好，不淡出淡入
       setC(await fresh(n));
-    } else if (art) {
-      await anim(host, [{ opacity: 1 }, { opacity: 0 }], { d: 140 });
-      setC(await fresh(n));
-      requestAnimationFrame(() => void anim(envRef.current, [{ opacity: 0 }, { opacity: 1 }], { d: 140 }));
     } else {
       await wait(500);
       await anim(host, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
       setC(await fresh(n));
       requestAnimationFrame(() => void anim(envRef.current, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 440, e: 'cubic-bezier(.1,.5,.3,1)' }));
     }
-    if (!art) toast(n.env === 'wax' ? '蠟封好了。' : '封好了。');
+    if (!art) toast(n.env === 'wax' ? '火漆壓好了。' : '封好了。');
   };
 
   /* ---------- 地址 ---------- */
@@ -948,6 +1019,13 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     t.setSelectionRange(t.value.length, t.value.length);
   }, [editing]);
 
+  // 打字那一塊的高度跟著字的行數走（框剛好包住字，寬度改了、字重新排也一樣）
+  useLayoutEffect(() => {
+    const ta = etextRef.current;
+    if (!ta || !editing || !c || !boxMovable(c.env)) return;
+    ta.style.height = 'auto';
+    ta.style.height = ta.scrollHeight + 'px';
+  });
   if (!c || !pk) return <p className="hint">櫃台的人正在找信封…</p>;
   const lk = c.envLocked;
   // 三個步驟。明信片不用信封，中間那一步是貼郵票
@@ -1011,7 +1089,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
           </div>
           <div className="ct-box" id="ctBox" ref={boxRef}>
             <div className="pbx-host" dangerouslySetInnerHTML={{ __html: slowSkin() ? artPostboxHTML(trip.box, A('邮筒')) : postboxHTML(trip.box, prefs.era) }} />
-            <span className="hint">都準備好了，把信封拖進投遞口。</span>
+            <span className="hint">都準備好了，把信封拖進郵筒。</span>
           </div>
         </div>
         <div className="ct-low">
@@ -1028,24 +1106,24 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
               {c.stampPos ? (
                 <span className="hint">郵票貼好了。</span>
               ) : (
-                <div className={'tray-stamp ct-tap' + (c.stampAttachmentId ? ' custom' : '')} id="trayStamp" title="點一下換一張，拖到信封上貼" onPointerDown={dragStamp} dangerouslySetInnerHTML={{ __html: stampArt(pk.stamp, pk.stampSrc) }} />
+                <div className={'tray-stamp ct-tap' + (c.stampAttachmentId ? ' custom' : '')} id="trayStamp" title={T('郵票')} onPointerDown={dragStamp} dangerouslySetInnerHTML={{ __html: stampArt(pk.stamp, pk.stampSrc) }} />
               )}
               {c.pmPos ? (
                 <span className="hint">郵戳蓋好了。</span>
               ) : (
-                <div className="tray-pm ct-tap" id="trayPm" title="點一下換一種，拖到信封上蓋" onPointerDown={dragPm} dangerouslySetInnerHTML={{ __html: rubberSVG() }} />
+                <div className="tray-pm ct-tap" id="trayPm" title={T('郵戳')} onPointerDown={dragPm} dangerouslySetInnerHTML={{ __html: rubberSVG() }} />
               )}
             </div>
             <span className="hint" id="trayInfo">
-              {c.stampPos ? '' : `郵票：${stampName}。`}
-              {c.pmPos ? '' : `郵戳：${pmName}。`}
-              {(!c.stampPos || !c.pmPos) && '點一下換，拖到信封上就貼（蓋）上去。郵票沒貼的話，投遞時會幫你貼在右上角；郵戳可以不蓋。'}
+              {c.stampPos ? '' : TT('郵票：{x}。', { x: stampName })}
+              {c.pmPos ? '' : TT('郵戳：{x}。', { x: pmName })}
+              {(!c.stampPos || !c.pmPos) && T('點一下換，拖到信封上。')}
             </span>
             {L.attachments.length > 0 && !pc && (
               <>
                 <span className="label">附件</span>
                 <div className="ct-atts" id="ctAtts">
-                  {c.inserted ? <span className="hint">附件跟著信放進去了。</span> : L.attachments.map((a) => <img key={a.id} className="catt" src={attachmentUrl(a.id)} alt="附件照片" />)}
+                  {c.inserted ? <span className="hint">附件跟著信裝進去了。</span> : L.attachments.map((a) => <img key={a.id} className="catt" src={attachmentUrl(a.id)} alt="附件" />)}
                 </div>
               </>
             )}
@@ -1064,7 +1142,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
   );
   const zoneDone = art && zone && (
     <button type="button" className="btn small ct-zone-done" data-zone="" onClick={() => setZone(null)}>
-      寫好了
+      {T('寫完')}
     </button>
   );
   const side = (!art || dlg) && (
@@ -1086,7 +1164,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
                 {ADDR_FIELDS.slice(g * 3, g * 3 + 3).map(([k, ph, type]) =>
                   // 寄件人信箱一律是登入的帳號信箱（伺服器寄出時也會用它），不能改
                   k === 'fromEmail' ? (
-                    <input key={k} data-k={k} type={type} value={app.user?.email ?? env[k]} readOnly title="寄件人信箱就是你登入的信箱" />
+                    <input key={k} data-k={k} type={type} value={app.user?.email ?? env[k]} readOnly />
                   ) : (
                     <input key={k} data-k={k} type={type} value={env[k]} placeholder={T(ph)} autoComplete="off" onChange={(e) => saveEnv(k, e.target.value)} />
                   ),
@@ -1295,7 +1373,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     return { left: (((m.x - b.x) / b.w) * 100).toFixed(2) + '%', top: (((m.y - b.y) / b.h) * 100).toFixed(2) + '%', width: ((m.w / b.w) * 100).toFixed(2) + '%', height: ((m.h / b.h) * 100).toFixed(2) + '%' };
   };
   const modeBtn = (m: 'type' | 'hand', label: string, black: string, blue: string) => (
-    <button type="button" className="ct-mode" aria-pressed={c.emode === m} aria-label={label} title={label} onClick={(e) => pickMode(m, e.currentTarget)}>
+    <button type="button" className="ct-mode" aria-pressed={c.emode === m} aria-label={label} onClick={(e) => pickMode(m, e.currentTarget)}>
       <img className="ct-mode-base" src={A('切换键盘垫底')} alt="" draggable={false} />
       <img className="ct-mode-sym ct-mode-black" src={A(black)} alt="" draggable={false} style={modeSym(black)} />
       <img className="ct-mode-sym ct-mode-blue" src={A(blue)} alt="" draggable={false} style={modeSym(blue)} />
@@ -1304,6 +1382,53 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
   const zoneStyle = (e: EnvelopeKind, k: 'from' | 'to'): React.CSSProperties => {
     const [x, y, w, h] = zoneBox(e, k);
     return { left: x + '%', top: y + '%', width: w + '%', height: h + '%' };
+  };
+  /** 打字那一塊現在的位置：動過的、後端記的、信封預設的，依序 */
+  const boxNow = (k: 'from' | 'to'): EnvBox => envBoxOf(c!.env, k, boxes[k] ?? c!.etxt[k].b);
+  /** 拖框：mode＝move（四個角與上下邊，整塊移動）、l／r（左右邊，調寬度）。位置夾在信封裡面，寬度最窄 12% */
+  const dragBox = (e: React.PointerEvent<HTMLElement>, k: 'from' | 'to', mode: 'move' | 'l' | 'r') => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const envEl = envRef.current,
+      ta = etextRef.current;
+    if (!envEl) return;
+    const rect = envEl.getBoundingClientRect();
+    const b0 = boxNow(k);
+    const hPct = ta ? (ta.offsetHeight / rect.height) * 100 : 20;
+    const MINW = 12,
+      EDGE_X = 3,
+      EDGE_Y = 4;
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    const sx = e.clientX,
+      sy = e.clientY,
+      h = e.currentTarget;
+    boxDrag.current = true;
+    h.setPointerCapture?.(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const dx = ((ev.clientX - sx) / rect.width) * 100,
+        dy = ((ev.clientY - sy) / rect.height) * 100;
+      let n: EnvBox;
+      // 不拖出信封的紙邊：左右留 3%、上下留 4%（她畫的外框在那裡）
+      if (mode === 'move') n = { x: clamp(b0.x + dx, EDGE_X, 100 - EDGE_X - b0.w), y: clamp(b0.y + dy, EDGE_Y, Math.max(EDGE_Y, 100 - EDGE_Y - hPct)), w: b0.w };
+      else if (mode === 'r') n = { x: b0.x, y: b0.y, w: clamp(b0.w + dx, MINW, 100 - EDGE_X - b0.x) };
+      else {
+        const x = clamp(b0.x + dx, EDGE_X, b0.x + b0.w - MINW);
+        n = { x, y: b0.y, w: b0.x + b0.w - x };
+      }
+      n = { x: Math.round(n.x * 100) / 100, y: Math.round(n.y * 100) / 100, w: Math.round(n.w * 100) / 100 };
+      setBoxes((o) => ({ ...o, [k]: n }));
+    };
+    const up = () => {
+      h.removeEventListener('pointermove', move);
+      h.removeEventListener('pointerup', up);
+      h.removeEventListener('pointercancel', up);
+      boxDrag.current = false;
+      etextRef.current?.focus({ preventScroll: true });
+    };
+    h.addEventListener('pointermove', move);
+    h.addEventListener('pointerup', up);
+    h.addEventListener('pointercancel', up);
   };
   const okBox = M['钩']!;
   const btnTop = (((SCENE_H - 54 - okBox.h) / 16.98).toFixed(3)) + '%';
@@ -1356,7 +1481,6 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
             className={'ct-pm-shelf' + (stampDone ? '' : ' ct-tap')}
             role="button"
             aria-label={T(isWax ? '火漆章' : '郵戳章')}
-            data-guide={isWax ? (c.sealed ? T('火漆壓好了') : T('拖到信封上壓火漆')) : c.pmPos ? T('郵戳蓋好了') : TT('郵戳（{pm}）：拖到信封上蓋，點一下換', { pm: T(pmName) })}
             style={pct('印章-收纳')}
             onPointerDown={stampDone ? undefined : dragPm}
           >
@@ -1377,7 +1501,44 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
                   if (!envDown.current || Math.hypot(e.clientX - envDown.current.x, e.clientY - envDown.current.y) < 6) setDlg(true);
                 }}
               />
-              {editing && c.emode === 'type' && (
+              {editing && c.emode === 'type' && boxMovable(c.env) && (
+                <div className={'ct-ebox ct-ebox-' + editing} style={{ left: boxNow(editing).x + '%', top: boxNow(editing).y + '%', width: boxNow(editing).w + '%' }}>
+                  <textarea
+                    ref={etextRef}
+                    className={'ct-etext ct-etext-' + editing}
+                    aria-label={editing === 'to' ? T('收件人') : T('寄件人')}
+                    spellCheck={false}
+                    style={{ fontFamily: fontCSS(efont) }}
+                    value={textOf(editing)}
+                    onChange={(ev) => {
+                      const v = ev.target.value.slice(0, 200);
+                      setTyped((t) => ({ ...t, [editing]: v }));
+                    }}
+                    onBlur={() => {
+                      if (!boxDrag.current) setEditing(null);
+                    }}
+                    onKeyDown={(ev) => {
+                      if (ev.key === 'Escape') etextRef.current?.blur();
+                    }}
+                  />
+                  {/* 框的四條邊：上下邊與四個角拖動就是移動，左右邊拖動就是調寬度 */}
+                  {(
+                    [
+                      ['t', 'move'],
+                      ['b', 'move'],
+                      ['tl', 'move'],
+                      ['tr', 'move'],
+                      ['bl', 'move'],
+                      ['br', 'move'],
+                      ['l', 'l'],
+                      ['r', 'r'],
+                    ] as const
+                  ).map(([pos, mode]) => (
+                    <i key={pos} className={'ct-eh ct-eh-' + pos} data-handle={mode} onMouseDown={(ev) => ev.preventDefault()} onPointerDown={(ev) => dragBox(ev, editing, mode)} />
+                  ))}
+                </div>
+              )}
+              {editing && c.emode === 'type' && !boxMovable(c.env) && (
                 <textarea
                   ref={etextRef}
                   className={'ct-etext ct-etext-' + editing}

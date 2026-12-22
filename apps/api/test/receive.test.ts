@@ -35,7 +35,7 @@ describe('開信流程', () => {
     await t.req('POST', `/r/${token}/enter`);
     expect(json(await t.req('POST', `/r/${token}/collect`)).error.details.reason).toBe('NOT_OPENED');
     const o = json(await t.req('POST', `/r/${token}/open`));
-    expect(o.recv).toEqual({ entered: true, opened: true, collected: false, stampTaken: false, waxTaken: false });
+    expect(o.recv).toEqual({ entered: true, opened: true, collected: false, stampTaken: false, waxTaken: false, attsTaken: [] });
     expect(json(await t.req('GET', `/track/${no}`)).state).toBe('signed');
     expect(o.letter.sheet.chars.map((c: { c: string }) => c.c).join('')).toBe('小雯：\n\n慢慢拆。');
     expect(json(await t.req('POST', `/r/${token}/collect`)).recv.collected).toBe(true);
@@ -121,6 +121,19 @@ describe('開信流程', () => {
     expect(g.letter).not.toBeNull();
     expect(g.attachments.map((a: { id: string }) => a.id)).toEqual([att]);
     expect(g.attachments[0].url).toBe(`/r/${token}/attachments/${att}`);
+
+    // 取下附件收藏：只能取一次；取下後信上不再列出，收件信箱的收藏裡多一張附件；沒有的附件 404/409
+    const pry = (attId: string) => t.req('POST', `/r/${token}/pry-attachment`, undefined, { attId });
+    expect(json(await pry('00000000-0000-4000-8000-000000000000')).error.details.reason).toBe('NO_ATTACHMENT');
+    const taken = json(await pry(att));
+    expect(taken.recv.attsTaken).toEqual([att]);
+    expect(taken.attachments).toEqual([]);
+    expect(json(await pry(att)).error.details.reason).toBe('ALREADY_TAKEN');
+    const wen = await t.login('wen@example.org');
+    const photos = json(await t.req('GET', '/collection', wen)).photos as { no: string; attachmentId: string }[];
+    expect(photos.map((x) => x.attachmentId)).toContain(att);
+    // 取下之後檔案還讀得到（抽屜裡要顯示）
+    expect((await t.req('GET', `/r/${token}/attachments/${att}`)).statusCode).toBe(200);
   });
 
   it('無效連結 404', async () => {

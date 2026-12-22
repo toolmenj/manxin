@@ -16,7 +16,7 @@ const pct = (name: string): React.CSSProperties => {
   return { left: (m.x / 27.17).toFixed(3) + '%', top: (m.y / 16.98).toFixed(3) + '%', width: (m.w / 27.17).toFixed(3) + '%', height: (m.h / 16.98).toFixed(3) + '%' };
 };
 
-export function ReadPaper({ sheet, label, children }: { sheet: SheetDTO; label: string; children?: ReactNode }) {
+export function ReadPaper({ sheet, label, children, style }: { sheet: SheetDTO; label: string; children?: ReactNode; style?: React.CSSProperties }) {
   const ui = useMemo(loadUi, []);
   const hostRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -42,7 +42,7 @@ export function ReadPaper({ sheet, label, children }: { sheet: SheetDTO; label: 
   const pattern = bg ? null : sheet.style === 'bahang' ? '竖纸-正' : sheet.style === 'grid' ? '格纸-正' : sheet.style === 'plain' || sheet.style === 'custom' ? null : padOn ? '拍纸-正' : '横纸-正';
 
   return (
-    <section className="ct-read" aria-label={label} style={pct('信纸-全屏')}>
+    <section className="ct-read" aria-label={label} style={style ?? pct('信纸-全屏')}>
       <div className="ct-read-white" />
       <img className="ct-read-frame" src={A('信纸-全屏')} alt="" draggable={false} />
       <div className="ct-read-content" ref={contentRef}>

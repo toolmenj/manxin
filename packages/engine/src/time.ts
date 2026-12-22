@@ -30,11 +30,8 @@ export const month0 = (t: number): number => tp(t).month - 1;
 /** 星期，0=週日（與原型 Date#getDay 相同） */
 export const weekday0 = (t: number): number => tp(t).weekday % 7;
 
-/** 民國紀年 115.10.14 */
-export const roc = (t: number): string => {
-  const d = tp(t);
-  return `${d.year - 1911}.${String(d.month).padStart(2, '0')}.${String(d.day).padStart(2, '0')}`;
-};
+/** 公曆 2026.10.14 */
+export const ymdDot = (t: number): string => tp(t).toFormat('yyyy.MM.dd');
 
 /** 由臺北當地時間建立 epoch 毫秒，測試與種子資料用 */
 export const taipei = (iso: string): number => {

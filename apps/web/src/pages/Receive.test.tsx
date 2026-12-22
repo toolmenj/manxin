@@ -1,5 +1,5 @@
 /**
- * 收信：按「收下」才算 enter；打開信封、收進抽屜都送後端，內容等打開後才拿得到。
+ * 收信：按「收下」才算 enter；打開信封送後端，內容等打開後才拿得到；信一打開就自動收進抽屜（不用另外按）。
  */
 import type { ReceiveDTO } from '@manxin/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
@@ -35,22 +35,22 @@ function dto(o: Partial<ReceiveDTO['recv']> = {}, extra: Partial<ReceiveDTO> = {
 }
 
 describe('收信', () => {
-  it('打開連結不會自己簽收（D-030）：按「收下這封信」才送 enter；之後看得到翻面按鈕', async () => {
+  it('打開連結不會自己簽收（D-030）：按「收下這封信」才送 enter；之後只有「打開信封」，沒有翻面', async () => {
     const api = fakeApi({ ...BASE_ROUTES, 'GET /r/:t': dto(), 'POST /r/:t/enter': dto({ entered: true }) });
     renderPage(<ReceivePage />, '/r/' + TOKEN, '/r/:token', null);
     expect(await screen.findByText('阿哲寄來的信')).toBeInTheDocument();
     expect(api.calls.map((c) => `${c.method} ${c.path}`)).not.toContain(`POST /r/${TOKEN}/enter`);
     fireEvent.click(screen.getByRole('button', { name: '收下' }));
-    await screen.findByRole('button', { name: '翻面' });
+    await screen.findByRole('button', { name: '打開信封' });
     expect(api.calls.map((c) => `${c.method} ${c.path}`)).toContain(`POST /r/${TOKEN}/enter`);
+    // 收到的信不能翻面
+    expect(screen.queryByRole('button', { name: '翻面' })).toBeNull();
     // 沒有開信刀、手撕、易撕帶了：只有「打開信封」
     expect(screen.getByRole('button', { name: '打開信封' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '開信刀' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '翻面' }));
-    expect(await screen.findByRole('button', { name: '翻面' })).toBeInTheDocument();
   });
 
-  it('打開信封（內容這時才有）→ 收進抽屜；沒有倒出來、攤開，也沒有算出來的摺痕線', async () => {
+  it('打開信封（內容這時才有）→ 自動收進抽屜；沒有倒出來、攤開，也沒有算出來的摺痕線', async () => {
     let state = dto({ entered: true });
     const api = fakeApi({
       ...BASE_ROUTES,
@@ -64,10 +64,10 @@ describe('收信', () => {
     await waitFor(() => expect(document.querySelector('#rvLetter .type-layer')).toHaveTextContent('小雯：慢慢拆。'));
     expect(document.querySelector('.rv-pack')).toBeNull();
     expect(document.querySelectorAll('#rvLetter .crease-h, #rvLetter .crease-v')).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: '收進抽屜' }));
-    await waitFor(() => expect(screen.getByText('已收進抽屜。')).toBeInTheDocument());
+    // 不再有「收進抽屜」按鈕：打開之後自己收
+    expect(screen.queryByRole('button', { name: '收進抽屜' })).toBeNull();
+    await waitFor(() => expect(api.calls.filter((c) => c.method === 'POST').map((c) => c.path.split('/').pop())).toEqual(['open', 'collect']));
     const posts = api.calls.filter((c) => c.method === 'POST');
-    expect(posts.map((c) => c.path.split('/').pop())).toEqual(['open', 'collect']);
     expect(posts[0]!.body).toBeUndefined();
   });
 
@@ -98,16 +98,14 @@ describe('收信的開場與收尾', () => {
   const hostAnims = (spy: { mock: { calls: unknown[][]; contexts: unknown[] } }) =>
     spy.mock.calls.filter((_c, i) => (spy.mock.contexts[i] as Element | undefined)?.id === 'rvEnv').map((c) => c[0] as Keyframe[]);
 
-  it('還沒拆的信：第一次看到時信落到桌上（只播一次，不擋翻面）', async () => {
+  it('還沒拆的信：第一次看到時信落到桌上（只播一次）', async () => {
     const spy = vi.spyOn(Element.prototype, 'animate');
     fakeApi({ ...BASE_ROUTES, 'GET /r/:t': dto(), 'POST /r/:t/enter': dto({ entered: true }) });
     renderPage(<ReceivePage />, '/r/' + TOKEN, '/r/:token', null);
     fireEvent.click(await screen.findByRole('button', { name: '收下' }));
-    await screen.findByRole('button', { name: '翻面' });
+    await screen.findByRole('button', { name: '打開信封' });
     await waitFor(() => expect(hostAnims(spy).length).toBe(1));
     expect(hostAnims(spy)[0]![0]!.opacity).toBe(0);
-    fireEvent.click(screen.getByRole('button', { name: '翻面' }));
-    expect(await screen.findByRole('button', { name: '翻面' })).toBeInTheDocument();
     spy.mockRestore();
   });
 
@@ -115,7 +113,8 @@ describe('收信的開場與收尾', () => {
     const spy = vi.spyOn(Element.prototype, 'animate');
     fakeApi({ ...BASE_ROUTES, 'GET /r/:t': dto({ entered: true, opened: true }, { letter: { sheet: sheetOf('小雯：'), attachments: [], frontAttachmentId: null }, attachments: [] }) });
     renderPage(<ReceivePage />, '/r/' + TOKEN, '/r/:token', null);
-    await screen.findByRole('button', { name: '收進抽屜' });
+    await waitFor(() => expect(document.querySelector('#rvLetter .type-layer')).toHaveTextContent('小雯：'));
+    expect(screen.queryByRole('button', { name: '打開信封' })).toBeNull();
     expect(hostAnims(spy)).toHaveLength(0);
     spy.mockRestore();
   });

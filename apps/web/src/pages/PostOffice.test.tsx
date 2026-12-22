@@ -158,7 +158,7 @@ describe('追蹤', () => {
       'GET /shipments': { shipments: [ship({ state: 'returned', returnPostmark: { place: '臺南東區', shape: 2, color: '#2B3F73', date: '115.11.20' }, returnedAt: NOW })] },
     });
     renderPage(<TrackPage />, '/track');
-    expect(await screen.findByText(/郵戳依目的地「臺南東區」而定/)).toBeInTheDocument();
+    expect(await screen.findByText(/郵戳地名是目的地「臺南東區」/)).toBeInTheDocument();
     expect(document.querySelector('.returned .pmark')).toHaveAttribute('aria-label', '退件郵戳：臺南東區 115.11.20');
   });
 });

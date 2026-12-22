@@ -1,7 +1,7 @@
 /**
- * 從頭走到尾：登入 → 書桌打字（退格、復原無效）→ 郵局櫃台（不用選地點、不用等）
+ * 從頭走到尾：登入 → 書桌打字（退格、復原無效）→ 櫃台（不用選地點、不用等）
  * → 櫃台（選信封、裝信、填地址、貼郵票、蓋郵戳、投郵筒）→ 追蹤 → 快轉到送達
- * → 收件人開信（翻面、打開信封、收進抽屜）→ 寄件人看到已簽收。
+ * → 收件人開信（打開信封，自動收進抽屜）→ 寄件人看到已簽收。
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -123,10 +123,13 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   await expect(page.locator('.ct-dlg')).toHaveCount(0); // 確認完視窗自己收起來
 
   // 直接從收納架上把六分郵票拖到信封右上角
-  const env = (await page.locator('#ctEnv .envf').boundingBox())!;
-  const st = (await page.locator('[data-pick="stamp:s6"]').boundingBox())!;
-  await drag(page, { x: st.x + st.width / 2, y: st.y + st.height / 2 }, { x: env.x + env.width * 0.85, y: env.y + env.height * 0.3 });
-  await expect(page.locator('#ctEnv .ev-stamp')).toBeVisible();
+  // 封口動畫還沒播完（不到一秒）時郵票先不給貼，跟人一樣再拖一次
+  await expect(async () => {
+    const env = (await page.locator('#ctEnv .envf').boundingBox())!;
+    const st = (await page.locator('[data-pick="stamp:s6"]').boundingBox())!;
+    await drag(page, { x: st.x + st.width / 2, y: st.y + st.height / 2 }, { x: env.x + env.width * 0.85, y: env.y + env.height * 0.3 });
+    await expect(page.locator('#ctEnv .ev-stamp')).toBeVisible({ timeout: 1500 });
+  }).toPass();
   // 郵戳沒蓋：按對鉤會補蓋
   await page.locator('.ct-ok').click();
   await expect(page.locator('#ctEnv .ev-pm')).toBeVisible();
@@ -140,7 +143,7 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   const ev = (await page.locator('#ctEnv').boundingBox())!;
   await drag(page, { x: ev.x + 24, y: ev.y + ev.height / 2 }, { x: box.x + box.width / 2, y: box.y + box.height * 0.7 }, 20);
   await expect(page.locator('.scene')).toHaveCount(0);
-  await page.waitForURL(/\/track\/RR\d{9}(TW|SS)/, { timeout: 30_000 });
+  await page.waitForURL(/\/track\/RR\d{9}SS/, { timeout: 30_000 });
   const no = page.url().split('/').pop()!;
   await expect(page.locator('.detail .chip').first()).toHaveText('運送中');
 
@@ -160,8 +163,7 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   await expect(page.locator('.rv-head')).toContainText('阿哲寄來的信');
   // D-030：打開連結不算簽收，要按「收下」
   await page.locator('#rvTake').click();
-  await page.locator('#rvFlip').click();
-  await expect(page.locator('#rvEnv .envb')).toBeVisible();
+  await expect(page.locator('#rvFlip')).toHaveCount(0); // 信封不翻面
   // 沒有開信刀、手撕、倒出來、攤開了：按「打開信封」就看得到信
   await expect(page.locator('#rvTool')).toHaveCount(0);
   await page.getByRole('button', { name: '打開信封' }).click();
@@ -169,11 +171,12 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   // 摺痕只用組員畫的底圖，沒有程式算的摺痕線
   await expect(page.locator('#rvLetter .crease-art')).toHaveCount(1);
   await expect(page.locator('#rvLetter .crease-h')).toHaveCount(0);
-  await page.getByRole('button', { name: '收進抽屜' }).click();
-  await expect(page.locator('.rv-tools')).toContainText('已收進抽屜');
-  // 抽屜裡看得到剛收的信
-  await page.locator('#rvDrawer').click();
-  await page.waitForURL('**/drawer');
+  // 打開信封，信就自動收進抽屜，沒有「收進抽屜」「去抽屜」按鈕
+  await expect(page.getByRole('button', { name: '收進抽屜' })).toHaveCount(0);
+  await expect(page.locator('#rvDrawer')).toHaveCount(0);
+  const recv = `${API}/r/${page.url().split('/r/')[1]}`;
+  await expect.poll(async () => (await (await page.request.get(recv)).json()).recv.collected).toBe(true);
+  await page.goto('/drawer');
   await expect(page.locator('.nd-drawer-loading')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/drawer.png' });
   await page.goBack();
@@ -204,7 +207,7 @@ test('硫酸紙信封：不貼郵票，壓了火漆才投得進去', async ({ pa
   await page.screenshot({ path: 'test-results/counter-wax.png' });
   await expect(page.locator('.ct-ok')).toHaveAttribute('aria-label', '投進郵筒');
   await page.locator('.ct-ok').click();
-  await page.waitForURL(/\/track\/RR\d{9}(TW|SS)/, { timeout: 30_000 });
+  await page.waitForURL(/\/track\/RR\d{9}SS/, { timeout: 30_000 });
 });
 
 for (const [side, want] of [['這面', 'front'], ['另一面', 'back']] as const)
@@ -226,5 +229,5 @@ for (const [side, want] of [['這面', 'front'], ['另一面', 'back']] as const
     await page.screenshot({ path: `test-results/counter-card-${want}.png` });
     await expect(page.locator('.ct-ok')).toHaveAttribute('aria-label', '投進郵筒');
     await page.locator('.ct-ok').click();
-    await page.waitForURL(/\/track\/RR\d{9}(TW|SS)/, { timeout: 30_000 });
+    await page.waitForURL(/\/track\/RR\d{9}SS/, { timeout: 30_000 });
   });

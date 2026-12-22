@@ -1,5 +1,5 @@
 /**
- * 新美術的一般頁面外框：白底、紙紋、手繪鉛筆框（組員畫的「窗口」）、左上角回封面。
+ * 新美術的一般頁面外框：白底、手繪鉛筆框（組員畫的「窗口」）、左上角回封面。
  * 組員還沒畫的頁面（登入、郵局、追蹤…）先用這個外框加文字排版，風格跟封面、書桌一致；之後有畫再換。
  */
 import type { ReactNode } from 'react';
@@ -14,7 +14,6 @@ export function NdPage({ title, children, wide }: { title: string; children: Rea
   const { t } = useLang();
   return (
     <Scene className="nd-page">
-      <img className="nd-page-texture" src={A('纸纹通用正片叠底')} alt="" draggable={false} />
       <Sprite name="2+-回到封面" label={t('back')} onClick={() => nav('/')} className="nd-page-home" />
       <div className="nd-page-scroll">
         <div className={'nd-panel' + (wide ? ' nd-panel-wide' : '')}>

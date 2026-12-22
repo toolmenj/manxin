@@ -125,7 +125,7 @@ export const letters = pgTable(
 );
 
 /**
- * role：current 書桌上正在寫的／ref 謄抄後留在桌邊／tomb 字紙冢。
+ * role：current 書桌上正在寫的／ref 謄寫後留在桌邊／tomb 字紙冢。
  * 丟進垃圾桶 = 直接刪掉這一列（連同 sheet_ops）。
  */
 export const sheets = pgTable(
@@ -244,7 +244,7 @@ export const trips = pgTable(
   ],
 );
 
-/** 郵局櫃台的狀態（每封信一份；回家再來，摺痕都還在） */
+/** 櫃台的狀態（每封信一份；回家再來，摺痕都還在） */
 export const counters = pgTable('counters', {
   letterId: uuid('letter_id')
     .primaryKey()

@@ -127,8 +127,8 @@ describe('資料庫層也擋：sheet_ops 只能 INSERT', () => {
   });
 });
 
-describe('謄抄與舊信紙', () => {
-  it('謄抄：舊紙移到桌邊，新紙同設定、空白；舊紙完好地收進抽屜', async () => {
+describe('謄寫與舊信紙', () => {
+  it('謄寫：舊紙移到桌邊，新紙同設定、空白；舊紙完好地收進抽屜', async () => {
     const id = await draft(t, me, '第一版');
     let L = json(await t.req('POST', `/letters/${id}/transcribe`, me));
     expect(L.refs).toHaveLength(1);

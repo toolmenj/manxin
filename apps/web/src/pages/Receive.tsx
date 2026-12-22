@@ -1,5 +1,5 @@
 /**
- * 收信：用開信連結進來（/r/:token）。收下 → 打開信封（就看得到信和附件，開信即簽收）→ 收進抽屜。
+ * 收信：用開信連結進來（/r/:token）。收下 → 打開信封（就看得到信和附件，開信即簽收）→ 自動收進抽屜（沒有「收進抽屜」按鈕）。
  * 想收藏的話，可以按住郵票或火漆把它撬下來。
  * D-076：開信刀／手撕／易撕帶、倒出來、攤開、毛邊、紙纖維、撕毀與拼回都拿掉了。
  */
@@ -9,16 +9,31 @@ import { useNavigate, useParams } from 'react-router';
 import { api, isApiError, type ReportReason, recvAttachmentUrl } from '../api/client.ts';
 import { Empty, SheetThumb } from '../components/common.tsx';
 import { FlipCard } from '../components/DeskModals.tsx';
-import { ENVS, envBackHTML, envFrontHTML, mountCardFace, paintZones, sideOf, slowSkin, type ViewPkg } from '../lib/art.ts';
+import { ENVS, envFrontHTML, mountCardFace, paintZones, sideOf, slowSkin, type ViewPkg } from '../lib/art.ts';
 import { anim, INOUT, RM } from '../lib/motion.ts';
 import { loadFont, mountSheet, viewSheet, type ViewSheet } from '../lib/paper.ts';
-import { arriveLetter, openMouth } from '../lib/scenes.ts';
+import { arriveLetter } from '../lib/scenes.ts';
 import { rememberToken } from '../lib/prefs.ts';
 import { $, hash, spaced } from '../lib/util.ts';
-import { M, SCENE_H, SCENE_W, useViewport } from '../newdesk/art.ts';
+import { A, M, SCENE_H, SCENE_W, useViewport } from '../newdesk/art.ts';
 import { useApp } from '../state/app.tsx';
 import { InboxList } from './Inbox.tsx';
 import { T, TT } from '../newdesk/i18n.ts';
+
+/** 換到收信頁之前先把這封信取好（App.tsx 換頁時呼叫），進去就看得到信封，不用先看「讀取中…」。只用一次、半分鐘內有效 */
+const recvPre = new Map<string, { at: number; d: Promise<ReceiveDTO> }>();
+export function prefetchRecv(token: string): Promise<unknown> {
+  const d = api.recv(token);
+  recvPre.set(token, { at: Date.now(), d });
+  d.catch(() => recvPre.delete(token)); // 失敗就不留，進頁面後自己再取一次、顯示該有的錯誤
+  return d.catch(() => undefined);
+}
+const takeRecv = async (token: string): Promise<ReceiveDTO | null> => {
+  const p = recvPre.get(token);
+  recvPre.delete(token);
+  if (!p || Date.now() - p.at > 30000) return null;
+  return p.d.catch(() => null);
+};
 
 export function recvPkg(dto: ReceiveDTO, token: string): ViewPkg {
   const p = dto.pkg;
@@ -73,7 +88,6 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
   const { toast, prefs, openModal } = app;
   const [dto, setDto] = useState<ReceiveDTO | null>(null);
   const [err, setErr] = useState<{ code: string; msg: string } | null>(null);
-  const [side, setSide] = useState<'front' | 'back'>('front');
   const [busy, setBusy] = useState(false);
   const [avail, setAvail] = useState(600);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -96,7 +110,7 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
     let alive = true;
     (async () => {
       try {
-        const d = await api.recv(token);
+        const d = (await takeRecv(token)) ?? (await api.recv(token));
         rememberToken(d.no, token);
         if (alive) setDto(d);
       } catch (e) {
@@ -140,26 +154,23 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
   const front = dto?.letter?.frontAttachmentId ? recvAttachmentUrl(token, dto.letter.frontAttachmentId) : null;
 
   /* ---------- 信封（正面或背面） ---------- */
-  const envKey = dto ? JSON.stringify([dto.recv, side, W, prefs.era, !!sheet]) : '';
+  const envKey = dto ? JSON.stringify([dto.recv, W, prefs.era, !!sheet]) : '';
   useLayoutEffect(() => {
     const host = envRef.current;
     if (!host || !dto || !pk || !r) return;
     // 明信片收下之前不畫（卡片上就是信的內容；D-030：收下才算數）
     if (pc && !r.entered) return;
-    if (pc || side === 'front') {
-      host.innerHTML = envFrontHTML(pk, { office: dto.office, t: dto.sentAt, stampTaken: r.stampTaken });
-      if (pc && sheet) {
-        const card = $('.envf > .ev-card', host);
-        if (card) mountCardFace(card, sheet, W, pk.cardSide === 'back');
-      }
-      paintZones(host, pk);
-      const st = $('.ev-stamp', host);
-      if (st && !r.stampTaken && r.entered) holdToPry(st, 950, () => void pryStamp(st));
-    } else {
-      host.innerHTML = envBackHTML(pk, r, prefs.era);
-      const wx = $('.eb-wax', host);
-      if (wx && !r.waxTaken && !r.opened && r.entered) holdToPry(wx, 1000, () => void pryWax(wx));
+    // 收到的信不能翻面（不留這個設定）：背面組員沒畫，也不用代碼畫。硫酸紙信封的火漆壓在正面中央（她畫的 火漆1），按住撬下來
+    host.innerHTML = envFrontHTML({ ...pk, sealed: !r.waxTaken, inserted: !r.opened }, { office: dto.office, t: dto.sentAt, stampTaken: r.stampTaken });
+    if (pc && sheet) {
+      const card = $('.envf > .ev-card', host);
+      if (card) mountCardFace(card, sheet, W, pk.cardSide === 'back');
     }
+    paintZones(host, pk);
+    const st = $('.ev-stamp', host);
+    if (st && pk.env !== 'wax' && !r.stampTaken && r.entered) holdToPry(st, 950, () => void pryStamp(st));
+    const sl = $('.ev-waxseal', host);
+    if (sl && !r.waxTaken && !r.opened && r.entered) holdToPry(sl, 1000, () => void pryWax(sl));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [envKey]);
 
@@ -183,12 +194,18 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
       out.innerHTML = '';
       return;
     }
-    out.innerHTML =
-      '<div class="rv-letter" id="rvLetter"></div>' +
-      ((dto.attachments ?? []).length
-        ? `<div class="atts">${dto.attachments!.map((a) => `<div class="att" style="--r:${(hash(a.id) % 9) - 4}deg"><span class="clip"></span><img src="/api${a.url}" alt="附件照片"></div>`).join('')}</div>`
-        : '');
+    // 附件：別在信紙右上角（用她畫的回形針），寬度比信紙的一半多一點；點一下取下來收藏
+    const atts = (dto.attachments ?? [])
+      .map(
+        (a, i) =>
+          `<button type="button" class="att" data-att="${a.id}" style="--r:${(hash(a.id) % 7) - 3}deg;--i:${i}" aria-label="${T('附件')}"><img src="/api${a.url}" alt="${T('附件')}" draggable="false"><img class="att-clip" src="${A('附件')}" alt="" draggable="false"></button>`,
+      )
+      .join('');
+    out.innerHTML = `<div class="rv-sheet" style="width:${letterW}px"><div class="rv-letter" id="rvLetter"></div>${atts}</div>`;
     mountLetter($('#rvLetter', out)!, sheet, letterW);
+    out.querySelectorAll<HTMLElement>('.att').forEach((b) => {
+      b.onclick = () => void pryAttachment(b, b.dataset.att!);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outKey]);
 
@@ -240,12 +257,17 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
     }
   }
 
-  const flip = async () => {
-    const h = envRef.current;
-    if (h) await anim(h, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
-    setSide((s) => (s === 'front' ? 'back' : 'front'));
-    requestAnimationFrame(() => void anim(envRef.current, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 460, e: 'cubic-bezier(.1,.5,.3,1)' }));
-  };
+  async function pryAttachment(el: HTMLElement, id: string) {
+    try {
+      const d = await api.recvPryAttachment(token, id);
+      await anim(el, [{ opacity: 1 }, { opacity: 0, translate: '14px -46px', rotate: '10deg' }], { d: 600, e: 'ease-in' });
+      setDto(d);
+      void app.refreshCounts();
+      toast(T('附件已收進抽屜。'));
+    } catch (e) {
+      fail(e);
+    }
+  }
 
   /** 打開信封：送到後端（開信即簽收），封口掀開，信紙慢慢出現 */
   const open = async () => {
@@ -253,8 +275,6 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
     setBusy(true);
     try {
       const d = await api.recvOpen(token);
-      const back = $('.envb', envRef.current ?? undefined);
-      if (back) await openMouth(back);
       setDto(d);
       void app.refreshCounts();
       requestAnimationFrame(() => {
@@ -277,6 +297,18 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
       fail(e);
     }
   };
+
+  // 收信就是放在抽屜上：信一打開就算收好，不另外按「收進抽屜」（背景默默收，失敗也不打擾）
+  const kept = useRef(false);
+  useEffect(() => {
+    if (!dto?.recv.opened || dto.recv.collected || kept.current) return;
+    kept.current = true;
+    api
+      .recvCollect(token)
+      .then((d) => (setDto(d), void app.refreshCounts()))
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dto?.recv.opened, dto?.recv.collected]);
 
   if (err)
     return (
@@ -319,10 +351,9 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
           <div className="rv-tools">
             <span className="hint">
               {TT('{x}送到了。', { x: T(pc ? '明信片' : '信') })}
-              {pc && T('明信片沒有信封，收下就算簽收。')}
             </span>
             <button type="button" className="btn primary" id="rvTake" onClick={() => void take()}>
-              {pc ? T('收下') : T('收下')}
+              {T('收下')}
             </button>
           </div>
         </div>
@@ -337,9 +368,8 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
         </div>
         <div className="empty">
           <p>{TT('{x}送到了。', { x: T(pc ? '明信片' : '信') })}</p>
-          {pc && <p className="hint">{T('明信片沒有信封，收下就算簽收。')}</p>}
           <button type="button" className="btn primary" id="rvTake" onClick={() => void take()}>
-            {pc ? T('收下') : T('收下')}
+            {T('收下')}
           </button>
         </div>
       </div>
@@ -348,14 +378,15 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
 
   const tools: React.ReactNode[] = [];
   // 打開信封之後信封在信紙下面，郵票被信紙蓋住撬不到（跟火漆一樣要在打開之前），所以打開後不再提示（明信片沒有信封，不受影響）
-  const stampHint = pk.stampPos && !r.stampTaken && (pc || (side === 'front' && !r.opened)) && (
+  // 硫酸紙信封沒有郵票（只有火漆），不提示撬郵票
+  const stampHint = pk.env !== 'wax' && pk.stampPos && !r.stampTaken && (pc || !r.opened) && (
     <span key="h" className="hint">
       {T('按住郵票，撬下來收藏。')}
     </span>
   );
   if (pc)
     tools.push(
-      <button key="card" type="button" className="btn" id="rvCard" onClick={() => sheet && openModal({ content: <FlipCard front={front} sheet={sheet} env={{}} startOnSheet={pk.cardSide === 'back'} /> })}>
+      <button key="card" type="button" className="btn" id="rvCard" onClick={() => sheet && openModal({ content: <FlipCard front={front} sheet={sheet} env={{}} startOnSheet={pk.cardSide === 'back'} cardSide={pk.cardSide ?? null} /> })}>
         {T('翻面')}
       </button>,
     );
@@ -366,38 +397,19 @@ export function ReceiveView({ token, scene = false }: { token: string; scene?: b
           {T('打開信封')}
         </button>,
       );
-    tools.push(
-      <button key="f" type="button" className="btn" id="rvFlip" onClick={() => void flip()}>
-        {T('翻面')}
-      </button>,
-    );
-    if (side === 'back' && E.cl === 'wax' && !r.waxTaken && !r.opened)
+    if (E.cl === 'wax' && !r.waxTaken && !r.opened)
       tools.push(
         <span key="w" className="hint">
-          {T('拆信前，按住火漆，撬下來收藏。')}
+          {T('打開信封前，按住火漆，撬下來收藏。')}
         </span>,
       );
   }
   if (stampHint) tools.push(stampHint);
-  if (r.opened && !r.collected)
+  if (!pc && r.opened && (dto.attachments ?? []).length)
     tools.push(
-      <button key="k" type="button" className="btn primary" id="rvKeep" onClick={() => void collect()}>
-        {T('收進抽屜')}
-      </button>,
-    );
-  else if (r.collected)
-    tools.push(
-      <span key="c" className="hint">
-        {T('已收進抽屜。')}
+      <span key="a" className="hint">
+        {T('點一下附件，取下來收藏。')}
       </span>,
-    );
-
-  // 【隨手做的，不算數】收好之後的「去抽屜看看」，不是 tr3.0 或組員的圖要的，要刪就整段刪
-  if (scene && r.collected)
-    tools.push(
-      <button key="d" type="button" className="btn" id="rvDrawer" onClick={() => nav('/drawer')}>
-        {T('去抽屜')}
-      </button>,
     );
 
   const envStyle = scene && !tall ? { left: nu(envBox.x), top: nu(envBox.y), width: nu(envBox.w) } : { width: W };

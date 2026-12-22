@@ -44,7 +44,7 @@ describe('書桌', () => {
     expect(screen.getByText(/落子無悔：沒有復原、沒有刪除、沒有橡皮擦/)).toBeInTheDocument();
     // 打字機的鍵盤是畫面出來之後才掛上的
     await waitFor(() => expect(document.querySelector('#tw .tw-keys')).not.toBeNull());
-    expect(screen.getByRole('button', { name: '謄打' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '謄寫' })).toBeInTheDocument();
   });
 
   it('打字：先畫在紙上，再用 POST /sheet/chars（帶 seq）追加到後端', async () => {
@@ -101,7 +101,7 @@ describe('書桌', () => {
     const api = fakeApi({ ...BASE_ROUTES, 'GET /letters': () => ({ letters: [L] }) });
     renderPage(<DeskPage />, '/desk');
     await waitFor(() => expect(document.querySelector('#deskLock')).not.toHaveAttribute('hidden'));
-    expect(screen.getByText('信在郵局櫃台')).toBeInTheDocument();
+    expect(screen.getByText('信在櫃台')).toBeInTheDocument();
     const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
     act(() => typeIme(ime, 'x'));
     await new Promise((r) => setTimeout(r, 20));

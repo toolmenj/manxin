@@ -6,6 +6,7 @@ import {
   collect,
   enter,
   openEnvelope,
+  pryAttachment,
   pryStamp,
   pryWax,
   status,
@@ -48,7 +49,8 @@ async function receiveDTO(ctx: Ctx, db: Db, s: ShipmentRow, token: string): Prom
       .select()
       .from(attachments)
       .where(and(eq(attachments.letterId, s.letterId), eq(attachments.purpose, 'attachment'), isNull(attachments.takenOutAt)));
-    atts = rows.map((a) => attachmentDTO(a, `/r/${token}/attachments/${a.id}`));
+    const taken = new Set(recv.attsTaken ?? []);
+    atts = rows.filter((a) => !taken.has(a.id)).map((a) => attachmentDTO(a, `/r/${token}/attachments/${a.id}`));
     const sh = await currentSheet(db, s.letterId);
     const L = (await db.query.letters.findFirst({ where: (l, { eq }) => eq(l.id, s.letterId) }))!;
     const sd = await sheetDTO(db, sh);
@@ -65,7 +67,7 @@ async function receiveDTO(ctx: Ctx, db: Db, s: ShipmentRow, token: string): Prom
   // 舊的寄出快照沒有 cardSide（明信片地址寫在同一面）：補成 null
   const pk = { ...pkg, cardSide: pkg.cardSide ?? null, efont, efontUrl: efid ? recvFontUrl(token, efid) : null };
   // 只回現在用得到的欄位（舊資料裡的 method、torn、pieces… 不外流）
-  const rv: RecvState = { entered: !!recv.entered, opened: !!recv.opened, collected: !!recv.collected, stampTaken: !!recv.stampTaken, waxTaken: !!recv.waxTaken };
+  const rv: RecvState = { entered: !!recv.entered, opened: !!recv.opened, collected: !!recv.collected, stampTaken: !!recv.stampTaken, waxTaken: !!recv.waxTaken, attsTaken: recv.attsTaken ?? [] };
   return { no: s.no, fromName: env.fromName, office: s.office, sentAt: s.sentAt.getTime(), pkg: pk, recv: rv, letter, attachments: atts };
 }
 
@@ -83,7 +85,7 @@ export async function getReceive(ctx: Ctx, token: string): Promise<ReceiveDTO> {
   return receiveDTO(ctx, ctx.db, s, token);
 }
 
-export type RecvAction = { type: 'enter' } | { type: 'open' } | { type: 'pry-stamp' } | { type: 'pry-wax' } | { type: 'collect' };
+export type RecvAction = { type: 'enter' } | { type: 'open' } | { type: 'pry-stamp' } | { type: 'pry-wax' } | { type: 'collect' } | { type: 'pry-attachment'; attId: string };
 
 const RECV_MESSAGES: Record<string, string> = {
   ALREADY_OPENED: '信已經打開了',
@@ -93,6 +95,7 @@ const RECV_MESSAGES: Record<string, string> = {
   ALREADY_TAKEN: '已經撬下來了',
   NO_WAX: '這個信封沒有火漆',
   NOT_ENTERED: '先點開連結',
+  NO_ATTACHMENT: '信上沒有這個附件',
 };
 
 /** 誰在操作：這台瀏覽器的識別（cookie）與登入的信箱 */
@@ -110,7 +113,7 @@ function assertActor(s: ShipmentRow, who: Actor): Partial<ShipmentRow> {
   if (!s.recvBindHash) return { recvBindHash: h };
   if (s.recvBindHash === h) return {};
   if (who.email && s.recipientEmail && normEmail(who.email) === s.recipientEmail) return {};
-  return fail(403, 'FORBIDDEN', '這封信已經在另一個瀏覽器打開了。請回到那台裝置，或用收件信箱登入後從收件匣打開。', { reason: 'OTHER_BROWSER' });
+  return fail(403, 'FORBIDDEN', '這封信已經在另一個瀏覽器打開了。回到那台裝置，或用收件信箱登入後，從「收信」打開。', { reason: 'OTHER_BROWSER' });
 }
 
 export async function receiveAction(ctx: Ctx, token: string, a: RecvAction, who: Actor): Promise<ReceiveDTO> {
@@ -128,7 +131,7 @@ export async function receiveAction(ctx: Ctx, token: string, a: RecvAction, who:
         r = enter(r0, env);
         break;
       case 'open':
-        if (env === 'card') fail(422, 'INVALID_STATE', '明信片不用拆');
+        if (env === 'card') fail(422, 'INVALID_STATE', '明信片不用打開');
         r = openEnvelope(r0);
         break;
       case 'pry-stamp':
@@ -140,6 +143,14 @@ export async function receiveAction(ctx: Ctx, token: string, a: RecvAction, who:
       case 'collect':
         r = collect(r0);
         break;
+      case 'pry-attachment': {
+        const rows = await tx
+          .select({ id: attachments.id })
+          .from(attachments)
+          .where(and(eq(attachments.letterId, s.letterId), eq(attachments.purpose, 'attachment'), isNull(attachments.takenOutAt)));
+        r = pryAttachment(r0, a.attId, rows.map((x) => x.id));
+        break;
+      }
     }
     if (!r.ok) fail(409, 'INVALID_STATE', RECV_MESSAGES[r.code] ?? r.code, { reason: r.code });
     const patch: Partial<ShipmentRow> = { recv: r.state, ...bind };
@@ -152,6 +163,7 @@ export async function receiveAction(ctx: Ctx, token: string, a: RecvAction, who:
     if (a.type === 'collect') await item('letter');
     if (a.type === 'pry-stamp') await item('stamp');
     if (a.type === 'pry-wax') await item('wax');
+    if (a.type === 'pry-attachment') await item('att:' + a.attId);
     return receiveDTO(ctx, tx, { ...s, ...patch }, token);
   });
 }
@@ -196,7 +208,7 @@ export async function getCollection(ctx: Ctx, email: string): Promise<Collection
   const ids = [...new Set(items.map((i) => i.shipmentId))];
   const ships = ids.length ? await ctx.db.select().from(shipments).where(inArray(shipments.id, ids)) : [];
   const byId = new Map(ships.map((s) => [s.id, s]));
-  const out: CollectionDTO = { letters: [], stamps: [], waxes: [] };
+  const out: CollectionDTO = { letters: [], stamps: [], waxes: [], photos: [] };
   for (const i of items) {
     const s = byId.get(i.shipmentId);
     if (!s) continue;
@@ -206,7 +218,8 @@ export async function getCollection(ctx: Ctx, email: string): Promise<Collection
     else if (i.kind === 'stamp') {
       const pkg = s.pkg as Pkg;
       out.stamps.push({ no: s.no, stamp: pkg.stamp, stampAttachmentId: pkg.stampAttachmentId, fromName, at });
-    } else out.waxes.push({ no: s.no, fromName, at });
+    } else if (i.kind.startsWith('att:')) out.photos.push({ no: s.no, attachmentId: i.kind.slice(4), fromName, at });
+    else out.waxes.push({ no: s.no, fromName, at });
   }
   return out;
 }
@@ -218,7 +231,7 @@ async function asRecipient(ctx: Ctx, db: Db, token: string, who: Actor) {
   const h = sha256(`recv-browser:${who.browserId}`);
   const byLogin = !!who.email && !!s.recipientEmail && normEmail(who.email) === s.recipientEmail;
   if (!byLogin && s.recvBindHash !== h) {
-    fail(403, 'FORBIDDEN', '只有收件人本人可以這樣做。請用收件信箱登入，或回到第一次打開這封信的裝置。', { reason: 'OTHER_BROWSER' });
+    fail(403, 'FORBIDDEN', '只有收件人本人可以這樣做。用收件信箱登入，或回到第一次打開這封信的裝置。', { reason: 'OTHER_BROWSER' });
   }
   if (!s.recipientEmail) fail(409, 'INVALID_STATE', '這封信還沒送到');
   return s;

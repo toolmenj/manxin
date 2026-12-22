@@ -335,6 +335,11 @@ export function NewDeskPage() {
     };
     draft.current.strikes.forEach(line);
     const l = live.current;
+    // 正在寫的這一筆也要一起重畫：上一筆送出去的回覆這時候才到，整張會重畫一次，沒有這行的話，這一筆已經寫的部分會被擦掉
+    if (l?.type === 'pen' && l.pts.length > 1) {
+      const pts = l.pts.map((p): [number, number, number] => [Math.round((p[0] / DOC_W) * 1e4) / 1e4, Math.round((p[1] / DOC_W) * 1e4) / 1e4, Math.min(1, Math.max(0, p[2]))]);
+      drawStrokes(ctx, [{ pen: 'fountain', color: s.color, pts }], s.H, false);
+    }
     if (l?.type === 'strike' && l.pts.length > 1) line({ x0: l.pts[0]![0], y0: l.pts[0]![1], x1: l.pts[1]![0], y1: l.pts[1]![1] });
     if (l?.type === 'erase') {
       ctx.strokeStyle = 'rgba(145,168,187,.35)';
@@ -351,10 +356,9 @@ export function NewDeskPage() {
    * 可編輯的文字貼紙（textarea）：沒有框，只有字與游標。
    * - 位置對齊格子，寬度跟著字數長（字距就是字體本來的樣子），一行寫滿就自動換行：寫定之後字落在同一格、同一行。
    * - 點信紙空白處長出一塊；點框外結束，點字裡面接著寫；直接拖字就能移動（放開時對齊格子）。
-   * - 點進字裡面，右邊會出現一個圈（她畫的「滑块」）：左右拖就是調這一塊的寬度，字在新的寬度裡重新排；沒拉過就跟著字數長。
+   * - 寬度跟著字數長。（她說拉伸把手從來不是指信紙上的貼紙，之前借用「滑块」圓圈當把手是誤會，已拿掉；要調寬的是信封上打地址的框。）
    * - 自動換的行叫軟換行（blockText.ts）：拉寬、換紙的時候會接回去重排；使用者自己按的 Enter 不會。
    */
-  const grips = useRef(new WeakMap<HTMLTextAreaElement, HTMLImageElement>());
   const makeBlock = useCallback(
     (b: Block): HTMLTextAreaElement => {
       const s = st.current;
@@ -380,19 +384,11 @@ export function NewDeskPage() {
       const capOf = () => Math.max(2, Math.min(g.units - startCell()[1], b.w ?? Infinity));
       // 上一次整理好的樣子（拿來算使用者改了什麼）
       let last = { text: b.text, soft: [...(b.soft ?? [])] };
-      // 拉寬的把手
-      const grip = new Image();
-      grip.src = A('滑块');
-      grip.alt = '';
-      grip.draggable = false;
-      grip.className = 'nd-block-grip';
-      grips.current.set(n, grip);
       /** 位置與大小：橫書寬度跟著字長（拉過就是拉的寬度）、高度＝行數；直書從這一欄一路到紙底 */
       const place = () => {
         const lines = n.value.split('\n').length;
         if (v) {
           n.style.cssText += `;left:0;top:${b.y}px;width:${b.x}px;height:${Math.max(Lo.fs * 2, Lo.y0 + g.units * Lo.uw - b.y)}px`;
-          grip.hidden = true;
           return;
         }
         n.style.left = b.x + 'px';
@@ -404,11 +400,6 @@ export function NewDeskPage() {
           n.style.width = '1px';
           n.style.width = Math.max(Lo.fs, n.scrollWidth + 2) + 'px';
         }
-        const wpx = parseFloat(n.style.width);
-        const gs = Math.max(22, Lo.fs * 0.8);
-        grip.style.width = grip.style.height = gs + 'px';
-        grip.style.left = b.x + wpx + 2 + 'px';
-        grip.style.top = b.y + drop + (lines * Lo.lh - gs) / 2 + 'px';
       };
       /** 把原文照現在的寬度重新排，游標停在原文的第 caret 個字後面（null＝不動游標） */
       const apply = (logical: string, caret: number | null) => {
@@ -450,7 +441,6 @@ export function NewDeskPage() {
       requestAnimationFrame(place);
       n.onfocus = () => {
         activeBlock.current = b.id;
-        grip.classList.add('on');
       };
       n.oninput = (e) => {
         if ((e as InputEvent).isComposing) {
@@ -462,43 +452,10 @@ export function NewDeskPage() {
       };
       n.addEventListener('compositionend', () => settle());
       n.onblur = () => {
-        // 點把手的時候字框會失去焦點，把手要留著
-        if (!dragging) grip.classList.remove('on');
         if (b.text) return;
         draft.current.blocks = draft.current.blocks.filter((x) => x.id !== b.id);
         n.remove();
-        grip.remove();
         persist();
-      };
-      // 拉把手：左右拖，調這一塊的寬度（半格為單位，最窄一格，最寬到紙邊），字在新寬度裡重排
-      let dragging = false;
-      grip.onmousedown = (e) => e.preventDefault();
-      grip.onclick = (e) => e.stopPropagation();
-      grip.onpointerdown = (e) => {
-        if (n.readOnly || e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        dragging = true;
-        grip.setPointerCapture?.(e.pointerId);
-        const move = (ev: PointerEvent) => {
-          const [qx] = point(ev);
-          const maxW = g.units - startCell()[1];
-          const w = Math.min(maxW, Math.max(2, Math.round((qx - b.x) / Lo.uw)));
-          if (w === b.w) return;
-          b.w = w;
-          const caret = logicalIndex(n.selectionStart ?? 0, last.soft);
-          apply(unwrap(n.value, last.soft), caret);
-        };
-        const up = () => {
-          dragging = false;
-          grip.removeEventListener('pointermove', move);
-          grip.removeEventListener('pointerup', up);
-          grip.removeEventListener('pointercancel', up);
-          n.focus({ preventScroll: true });
-        };
-        grip.addEventListener('pointermove', move);
-        grip.addEventListener('pointerup', up);
-        grip.addEventListener('pointercancel', up);
       };
       // 拖字：移動超過幾 px 才算拖（沒動就是點一下，游標照常落在字裡）
       n.onpointerdown = (e) => {
@@ -545,14 +502,8 @@ export function NewDeskPage() {
     },
     [persist, point, nag],
   );
-  /** 一塊貼紙要放進畫面的元素：字框＋它右邊的把手 */
-  const blockEls = useCallback(
-    (b: Block): HTMLElement[] => {
-      const n = makeBlock(b);
-      return [n, grips.current.get(n)!];
-    },
-    [makeBlock],
-  );
+  /** 一塊貼紙要放進畫面的元素：字框 */
+  const blockEls = useCallback((b: Block): HTMLElement[] => [makeBlock(b)], [makeBlock]);
 
   // 字、文字塊、筆畫：內容或模式變了就重畫
   const marksN = sheet ? sheet.chars.reduce((a, c) => a + c.m.length, 0) : 0;
@@ -703,8 +654,8 @@ export function NewDeskPage() {
     const r = cellRect(Lo, at[0], at[1], 2);
     const b: Block = { id: uid(), x: s.vertical ? r.x + r.w : r.x, y: r.y, text: '' };
     draft.current.blocks.push(b);
-    const [n, gr] = blockEls(b) as [HTMLTextAreaElement, HTMLElement];
-    blocksRef.current?.append(n, gr);
+    const [n] = blockEls(b) as [HTMLTextAreaElement];
+    blocksRef.current?.append(n);
     n.focus();
   };
 
@@ -1228,6 +1179,7 @@ export function NewDeskPage() {
   const pattern = bg ? null : sheet.style === 'bahang' ? '竖纸-正' : sheet.style === 'grid' ? '格纸-正' : sheet.style === 'plain' || sheet.style === 'custom' ? null : padOn ? '拍纸-正' : '横纸-正';
   const modeName = mode === 'editable' ? '键盘-可编辑' : mode === 'permanent' ? '键盘-落子无悔' : '键盘未选择';
   const modeGuide = t(mode === 'editable' ? 'keyEdit' : mode === 'permanent' ? 'keyLock' : 'chooseMode');
+  const modeLabel = t(mode === 'editable' ? 'editable' : mode === 'permanent' ? 'permanent' : 'mode');
   const toggleMode = () => void choose('keyboard', mode === 'permanent' ? 'editable' : 'permanent');
   const moreOutside = !postcard && !full;
   /** 「更多」氣泡裡放幾個鍵：換紙（信紙才有）、上傳、全螢幕（全螢幕裡沒有） */
@@ -1306,7 +1258,7 @@ export function NewDeskPage() {
             </div>
           )}
           {/* 加紙（謄寫）的點擊區放在信紙上緣之上：原本大半被信紙蓋住，只剩幾個像素點得到 */}
-          {!postcard && !full && <button type="button" aria-label={t('transcribe')} data-guide={t('transcribeGuide')} className="nd-add" onClick={(e) => setPopup({ kind: 'transcribe', anchor: e.currentTarget })} />}
+          {!postcard && !full && <button type="button" aria-label={t('transcribe')} className="nd-add" onClick={(e) => setPopup({ kind: 'transcribe', anchor: e.currentTarget })} />}
           <section className="nd-paper" aria-label={t(postcard ? 'postcard' : 'paper')}>
             <div className="nd-paper-white" />
             <img className="nd-paper-frame" src={A(postcard ? (full ? '明信片-全屏' : '明信片-中') : full ? '信纸-全屏' : '信纸')} alt="" draggable={false} />
@@ -1342,8 +1294,8 @@ export function NewDeskPage() {
 
         {tool !== 'keyboard' && (
           <>
-            <Sprite name="手写-可编辑" label={t('editable')} guide={t('penEdit')} onClick={() => void choose('pen', 'editable')} className="nd-pen-edit" style={boxStyle('手写-可编辑')} selected={tool === 'pen' && mode === 'editable' && !eraser} />
-            <Sprite name="手写-落子无悔" label={t('permanent')} guide={t('penLock')} onClick={() => void choose('pen', 'permanent')} className="nd-pen-lock" style={boxStyle('手写-落子无悔')} selected={tool === 'pen' && mode === 'permanent'} />
+            <Sprite name="手写-可编辑" label={t('editable')} onClick={() => void choose('pen', 'editable')} className="nd-pen-edit" style={boxStyle('手写-可编辑')} selected={tool === 'pen' && mode === 'editable' && !eraser} />
+            <Sprite name="手写-落子无悔" label={t('permanent')} onClick={() => void choose('pen', 'permanent')} className="nd-pen-lock" style={boxStyle('手写-落子无悔')} selected={tool === 'pen' && mode === 'permanent'} />
             {tool === 'pen' && mode === 'editable' && <Sprite name="橡皮" label={t('erase')} onClick={() => setEraser((v) => !v)} className="nd-eraser" style={boxStyle('橡皮')} selected={eraser} />}
             {tool === 'pen' && <Sprite name="笔盖" label={t('finish')} onClick={(el) => finish(el)} className="nd-pen-cap" style={boxStyle('笔盖')} />}
           </>
@@ -1369,9 +1321,9 @@ export function NewDeskPage() {
             {tool === 'keyboard' && (
               <>
                 {/* 模式圓點：灰（未選）→ 第一下紅（落子無悔）→ 再點綠（可編輯）→ 之後紅綠互換 */}
-                <Sprite name={modeName} label={t('chooseMode')} guide={modeGuide} onClick={toggleMode} className="nd-keyboard-mode" style={keyStyle(modeName)} />
+                <Sprite name={modeName} label={t('chooseMode')} onClick={toggleMode} className="nd-keyboard-mode" style={keyStyle(modeName)} />
                 {/* 圓點的圖很小，另外放一塊透明的點擊區（按鍵左半邊），不跟右半邊的 Delete 重疊 */}
-                <button type="button" className="nd-keyboard-mode-hit" aria-label={t('chooseMode')} data-guide={modeGuide} onPointerDown={(e) => e.preventDefault()} onClick={toggleMode} />
+                <button type="button" className="nd-keyboard-mode-hit" aria-label={modeLabel} onPointerDown={(e) => e.preventDefault()} onClick={toggleMode} />
                 <button type="button" className="nd-keyboard-delete" aria-label="Delete" onPointerDown={(e) => e.preventDefault()} onClick={deleteText} />
                 <Sprite name="切换手写-蓝" label={t('handwriting')} onClick={() => void choose('pen', mode ?? 'editable')} className="nd-hover-only" style={keyStyle('切换手写-蓝')} />
                 <Sprite name="字体" label={t('font')} onClick={open('font')} style={keyStyle('字体')} />
@@ -1500,8 +1452,9 @@ export function NewDeskPage() {
                 {!trip && (
                   <button
                     type="button"
-                    className="nd-text-choice"
+                    className="nd-att-del"
                     data-out={a.id}
+                    aria-label={t('delete')}
                     onClick={async () => {
                       try {
                         setL(await api.takeOut(L.id, a.id));
@@ -1510,7 +1463,14 @@ export function NewDeskPage() {
                       }
                     }}
                   >
-                    {t('takeOut')}
+                    {/* 垃圾桶的線條圖：蓋子、把手、桶身、兩道直線 */}
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 7h16" />
+                      <path d="M9.5 7V4.8h5V7" />
+                      <path d="M6.2 7l.9 12.2h9.8L17.8 7" />
+                      <path d="M10.2 10.5v6" />
+                      <path d="M13.8 10.5v6" />
+                    </svg>
                   </button>
                 )}
               </div>

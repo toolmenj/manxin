@@ -115,7 +115,7 @@ describe('設定檢查（H4、H5）', () => {
     const h = await connectPglite();
     await h.migrate();
     const app = await buildApp({ cfg: { ...loadConfig(PROD_ENV), webDir: dir }, db: h.db, logger: false, startWorker: false });
-    for (const u of ['/', '/desk', '/r/abcdefghijklmnopqrstuvwxyz', '/track/RR123456785TW']) {
+    for (const u of ['/', '/desk', '/r/abcdefghijklmnopqrstuvwxyz', '/track/RR123456785SS']) {
       const r = await app.inject({ url: u });
       expect(r.statusCode, u).toBe(200);
       expect(r.headers['content-type']).toMatch(/text\/html/);
