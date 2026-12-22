@@ -214,3 +214,26 @@ test('網路慢的時候換來換去再完成：手寫的筆畫不會不見', as
   expect((await current(page)).sheet.strokes.length).toBe(2);
   expect(rejected).toEqual([]);
 });
+
+test('換模式還在儲存時按完成：存好之後自動接著完成，不用再按一次', async ({ page }) => {
+  await page.route('**/api/letters/*/sheet', async (r) => {
+    if (r.request().method() !== 'PATCH') return r.continue();
+    const res = await r.fetch();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.fulfill({ response: res });
+  });
+  await openDeskAsGuest(page);
+  // 筆會一直輕輕晃，一般的 click 等不到它停
+  await page.locator('.nd-pen-edit').dispatchEvent('click');
+  await expect.poll(() => mode(page)).toBe('editable');
+  const [x0, y0] = await paperPoint(page, 0.3, 0.3);
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  await page.mouse.move(x0 + 120, y0 + 8, { steps: 8 });
+  await page.mouse.up();
+  await page.locator('.nd-pen-lock').dispatchEvent('click'); // 草稿開始存
+  await expect(page.locator('.nd-busy')).toBeVisible();
+  await page.locator('.nd-finish').click(); // 只按這一次
+  await page.waitForURL('**/login**', { timeout: 20000 });
+  expect((await current(page)).sheet.strokes.length).toBe(1);
+});
