@@ -146,7 +146,7 @@ function timeline(s: ShipmentRow, st: ShipStatus, input: StatusInput, now: numbe
   const ev: PlanEvent[] = P.events.filter((e) => e.t <= now).map((e) => ({ ...e }));
   input.edits.forEach((x) => {
     if (x.t <= now) ev.push({ t: x.t, tx: `寄件人改了收件信箱，改寄 ${x.email}`, pl: '—' });
-    if (x.deliverAt <= now) ev.push({ t: x.deliverAt, tx: '已重新投遞至收件人電子信箱', pl: x.email, k: 'ok' });
+    if (x.deliverAt <= now) ev.push({ t: x.deliverAt, tx: '已重新投遞至收件人信箱', pl: x.email, k: 'ok' });
   });
   if (st.rem1) ev.push({ t: st.r1, tx: '送達 24 小時無人簽收，已寄提醒信給寄件人', pl: env.fromEmail, k: 'warn' });
   if (st.rem2) ev.push({ t: st.r2, tx: '送達 48 小時無人簽收，已再寄提醒信給寄件人（最後一次可改信箱）', pl: env.fromEmail, k: 'warn' });

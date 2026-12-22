@@ -36,6 +36,13 @@ export async function receiveRoutes(app: FastifyInstance) {
     );
   }
 
+  /** 把信上別著的附件取下來收藏 */
+  app.post<TP & { Body: { attId: string } }>(
+    '/r/:token/pry-attachment',
+    { schema: { params: tokenParam, body: obj({ attId: str({ pattern: '^[0-9a-fA-F-]{36}$' }) }, ['attId']) } },
+    async (req, reply) => receiveAction(ctx, req.params.token, { type: 'pry-attachment', attId: req.body.attId }, actor(req, reply)),
+  );
+
   app.get<TP & { Params: { attId: string } }>(
     '/r/:token/attachments/:attId',
     { schema: { params: obj({ token: str({ pattern: '^[A-Za-z0-9_-]{20,100}$' }), attId: str({ pattern: '^[0-9a-fA-F-]{36}$' }) }, ['token', 'attId']) } },

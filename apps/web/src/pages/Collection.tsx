@@ -147,7 +147,25 @@ function WaxItem({ x }: { x: CollectionDTO['waxes'][number] }) {
  * 手繪版的抽屜裡屬於收藏的那一半：收到的信、撬下來的郵票和火漆都躺在裡面。
  * 只回傳要擺進抽屜的東西；抽屜本身（DrawerStage）由 pages/Drawer.tsx 把字紙冢併進來一起畫。
  */
-export function useCollParts(C: CollectionDTO, letters: LetterItem[], tokens: Record<string, string>): { letters: DrawerItem[]; stamps: DrawerItem[]; waxes: DrawerItem[] } {
+/** 從信上取下來收藏的附件（舊的後端沒有這個欄位，當成沒有） */
+export type CollPhoto = { no: string; attachmentId: string; fromName: string; at: number };
+export const photosOf = (C: CollectionDTO): CollPhoto[] => (C as CollectionDTO & { photos?: CollPhoto[] }).photos ?? [];
+
+function PhotoItem({ x, tokens }: { x: CollPhoto; tokens: Record<string, string> }) {
+  const tk = tokens[x.no];
+  return (
+    <div className="titem" style={{ ['--tilt' as string]: (hash(x.at + 'p') % 11) - 5 + 'deg' }}>
+      {tk && <img className="cphoto" src={recvAttachmentUrl(tk, x.attachmentId)} alt={T('附件')} draggable={false} />}
+      <span className="tag">
+        <i className="hole"></i>
+        <b>{T('附件')}</b>
+        <span>{x.fromName || ''}</span>
+      </span>
+    </div>
+  );
+}
+
+export function useCollParts(C: CollectionDTO, letters: LetterItem[], tokens: Record<string, string>): { letters: DrawerItem[]; stamps: DrawerItem[]; waxes: DrawerItem[]; photos: DrawerItem[] } {
   const open = useOpenLetter();
   return {
     letters: letters.map(
@@ -160,6 +178,8 @@ export function useCollParts(C: CollectionDTO, letters: LetterItem[], tokens: Re
     // 郵票、火漆：郵票原尺寸 127 × 159、火漆 121 × 113，放在抽屜裡照透視縮成 0.8 倍
     stamps: C.stamps.map((x): DrawerItem => ({ key: 's' + x.no, w: 102, h: 128, zoom: 0.8, top: true, node: <StampItem x={x} tokens={tokens} /> })),
     waxes: C.waxes.map((x): DrawerItem => ({ key: 'w' + x.no, w: 97, h: 91, zoom: 0.8, top: true, node: <WaxItem x={x} /> })),
+    // 附件：照片最長邊 120，跟郵票火漆一樣躺在抽屜上面
+    photos: photosOf(C).map((x): DrawerItem => ({ key: 'p' + x.attachmentId, w: 120, h: 120, zoom: 0.8, top: true, node: <PhotoItem x={x} tokens={tokens} /> })),
   };
 }
 
@@ -228,7 +248,7 @@ function useOpenLetter() {
             </button>
           </div>
           <div className="mcenter">
-            {it.dto && it.token ? <CollView dto={it.dto} token={it.token} /> : <p className="hint">{T('這封信在別的瀏覽器拆開。要再看，從信箱裡的連結打開。')}</p>}
+            {it.dto && it.token ? <CollView dto={it.dto} token={it.token} /> : <p className="hint">{T('這封信在別的瀏覽器打開了。要再看，從信箱裡的連結打開。')}</p>}
           </div>
         </>
       ),

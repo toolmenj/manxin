@@ -46,7 +46,7 @@ function DrawerContent({
     if (tomb.unsent[i]) envs.push(tomb.unsent[i]!);
     if (coll.letters[i]) envs.push(coll.letters[i]!);
   }
-  const items: DrawerItem[] = [...envs, ...tomb.sheets, ...coll.stamps, ...coll.waxes];
+  const items: DrawerItem[] = [...envs, ...tomb.sheets, ...coll.stamps, ...coll.waxes, ...coll.photos];
 
   return <DrawerStage label={t('drawer')} items={items} onClose={() => nav('/')} />;
 }

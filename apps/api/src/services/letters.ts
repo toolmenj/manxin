@@ -1,5 +1,5 @@
 /**
- * 書桌：信、信紙（只有追加）、謄抄、舊信紙處理、先放著、附件。
+ * 書桌：信、信紙（只有追加）、謄寫、舊信紙處理、先放著、附件。
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -174,7 +174,7 @@ export async function letterHas(db: Db, letterId: string): Promise<boolean> {
 export async function assertWritable(db: Db, L: LetterRow): Promise<void> {
   if (L.status === 'sent') fail(409, 'LETTER_LOCKED', '信已經寄出，內容不能再改');
   if (L.status === 'shelved') fail(409, 'LETTER_LOCKED', '這封信先放著了，拿出來才能繼續寫');
-  if (await activeTrip(db, L.id)) fail(409, 'LETTER_LOCKED', '信已經拿到郵局櫃台了，帶回書桌才能繼續寫');
+  if (await activeTrip(db, L.id)) fail(409, 'LETTER_LOCKED', '信已經拿到櫃台了，帶回書桌才能繼續寫');
 }
 
 /* ---------- 建立 ---------- */
@@ -282,7 +282,7 @@ export async function patchSheet(
       (body.kind !== undefined || body.style !== undefined || body.bgAttachmentId !== undefined || body.bgTemplate !== undefined) &&
       hasContent(content)
     ) {
-      fail(409, 'SHEET_NOT_EMPTY', '這張已經落筆了，要換紙請用謄抄');
+      fail(409, 'SHEET_NOT_EMPTY', '這張已經落筆了，要換紙，用謄寫');
     }
     if (body.bgAttachmentId && body.bgTemplate) fail(422, 'INVALID_OP', '上傳的圖樣和範本只能選一個');
     const patch: Partial<SheetRow> = {};
@@ -341,7 +341,7 @@ export interface AppendOpts {
 /**
  * 追加一筆操作。檢查順序：
  * 1. 信能不能寫（寄出、先放著、帶出門都不行）
- * 2. sheetId 不是目前的信紙 → 409 SHEET_CHANGED（舊分頁的字不會寫到謄抄後的新紙）
+ * 2. sheetId 不是目前的信紙 → 409 SHEET_CHANGED（舊分頁的字不會寫到謄寫後的新紙）
  * 3. opId 已經寫過 → 不再寫，直接回目前的信紙（replayed）。要在 seq 檢查之前，重送才不會被當成衝突
  * 4. seq 不一致 → 409 SEQ_CONFLICT
  * 5. 操作合不合法（含可寫區域、不能疊打）→ 422 INVALID_OP
@@ -359,7 +359,7 @@ export async function appendToSheet(
     await assertWritable(tx, L);
     const sh = await currentSheet(tx, L.id);
     if (opts.sheetId !== undefined && opts.sheetId.toLowerCase() !== sh.id) {
-      fail(409, 'SHEET_CHANGED', '這封信已經換了一張信紙（可能在別的地方謄抄過），請重新載入', { sheetId: sh.id });
+      fail(409, 'SHEET_CHANGED', '這封信已經換了一張信紙（可能在別的地方謄寫過），重新載入', { sheetId: sh.id });
     }
     if (opts.opId) {
       const done = await tx
@@ -370,7 +370,7 @@ export async function appendToSheet(
     }
     const { content, seq } = await sheetContent(tx, sh);
     if (opts.seq !== undefined && opts.seq !== seq) {
-      fail(409, 'SEQ_CONFLICT', '信紙已經有新的內容，請重新載入', { seq });
+      fail(409, 'SEQ_CONFLICT', '信紙已經有新的內容，重新載入', { seq });
     }
     let op: SheetOp;
     if (input.kind === 'mark') {
@@ -419,7 +419,7 @@ function opErrorMessage(code: string): string {
   )[code] ?? code;
 }
 
-/* ---------- 謄抄 ---------- */
+/* ---------- 謄寫 ---------- */
 
 export async function transcribe(ctx: Ctx, userId: string, letterId: string): Promise<LetterDTO> {
   return ctx.db.transaction(async (tx) => {
@@ -427,7 +427,7 @@ export async function transcribe(ctx: Ctx, userId: string, letterId: string): Pr
     await assertWritable(tx, L);
     const sh = await currentSheet(tx, L.id);
     const { content } = await sheetContent(tx, sh);
-    if (!hasContent(content)) fail(409, 'SHEET_EMPTY', '這張還是空的，不用謄抄');
+    if (!hasContent(content)) fail(409, 'SHEET_EMPTY', '這張還是空的，不用謄寫');
     await tx.update(sheets).set({ role: 'ref' }).where(eq(sheets.id, sh.id));
     await tx.insert(sheets).values({
       userId,

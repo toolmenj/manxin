@@ -32,7 +32,8 @@ const WD: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri
 
 /** 這個時間點在使用者所在時區的年月日時分秒（函式名沿用，不再是臺北） */
 export function tpe(t: number): TpeParts {
-  fmtCache ??= new Intl.DateTimeFormat('en-US', {
+  // 指定公曆與阿拉伯數字：有些瀏覽器會跟著系統的曆法（例如民國紀年），這裡不管系統怎麼設，年份一律是公曆
+  fmtCache ??= new Intl.DateTimeFormat('en-US-u-ca-gregory-nu-latn', {
     timeZone: displayZone(),
     hourCycle: 'h23',
     year: 'numeric',

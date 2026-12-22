@@ -67,7 +67,7 @@ describe('24h／48h 提醒、改收件信箱、30 天退信', () => {
     let r = await t.run();
     expect(r.map((x) => [x.kind, x.result])).toEqual([['remind24', 'sent']]);
     const zhe = () => t.outbox('zhe@example.com');
-    expect((await zhe()).at(-1)!.subject).toBe('24小時未簽收，請確認電子信箱是否正確');
+    expect((await zhe()).at(-1)!.subject).toBe('24小時未簽收，確認一下信箱有沒有寫對');
     let s = json(await t.req('GET', `/shipments/${no}`, me));
     expect(s.editsLeft).toBe(1);
 
@@ -110,7 +110,7 @@ describe('24h／48h 提醒、改收件信箱、30 天退信', () => {
     expect(ret.subject).toBe('你的信被退回了');
     const pm = (ret.meta as { postmark: { place: string; shape: number; color: string; date: string } }).postmark;
     expect(pm.place).toBe('臺南東區');
-    expect(pm.date).toMatch(/^115\.\d\d\.\d\d$/);
+    expect(pm.date).toMatch(/^2026\.\d\d\.\d\d$/);
     s = json(await t.req('GET', `/shipments/${no}`, me));
     expect(s.state).toBe('returned');
     expect(s.returnPostmark).toEqual(pm);

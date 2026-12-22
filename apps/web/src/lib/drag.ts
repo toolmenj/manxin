@@ -41,7 +41,8 @@ export function dragPiece(
       ok = false;
     }
     if (!ok) {
-      await anim(g, [{ left: g.style.left, top: g.style.top }, { left: r.left + 'px', top: r.top + 'px' }], { d: 450, e: INOUT });
+      // 只是點一下（幾乎沒動）：不播飛回去的動畫，不然會有一份歪著的蓋在上面半秒
+      if (Math.hypot(px - e.clientX, py - e.clientY) >= 6) await anim(g, [{ left: g.style.left, top: g.style.top }, { left: r.left + 'px', top: r.top + 'px' }], { d: 450, e: INOUT });
       if (src.isConnected) src.style.visibility = '';
     }
     g.remove();

@@ -10,6 +10,7 @@ import {
   openEnvelope,
   parsePlace,
   pryStamp,
+  pryAttachment,
   pryWax,
   returnPostmark,
   s10CheckDigit,
@@ -25,7 +26,7 @@ describe('單號（UPU S10）', () => {
   it('格式、檢查碼、決定性', () => {
     for (let i = 0; i < 300; i++) {
       const no = trackNo(`letter-${i}`);
-      expect(no).toMatch(/^RR\d{9}TW$/);
+      expect(no).toMatch(/^RR\d{9}SS$/);
       expect(isValidTrackNo(no)).toBe(true);
       expect(trackNo(`letter-${i}`)).toBe(no);
     }
@@ -36,7 +37,7 @@ describe('單號（UPU S10）', () => {
     expect(isValidTrackNo(bad)).toBe(false);
   });
   it('顯示格式', () => {
-    expect(spaced('RR473124829TW')).toBe('RR 4731 2482 9 TW');
+    expect(spaced('RR473124829SS')).toBe('RR 4731 2482 9 SS');
   });
 });
 
@@ -58,7 +59,7 @@ describe('退件郵戳參數：依目的地決定、同地同樣式', () => {
   it('決定性', () => {
     const a = returnPostmark('臺南東區', Date.UTC(2026, 10, 20));
     expect(returnPostmark('臺南東區', Date.UTC(2026, 10, 20))).toEqual(a);
-    expect(a.date).toBe('115.11.20');
+    expect(a.date).toBe('2026.11.20');
     expect(a.shape).toBeGreaterThanOrEqual(0);
     expect(a.shape).toBeLessThan(4);
   });
@@ -91,6 +92,15 @@ describe('收信狀態', () => {
   });
   it('沒有郵票不能撬', () => {
     expect(pryStamp(entered(), false)).toEqual({ ok: false, code: 'NO_STAMP' });
+  });
+  it('附件：信打開之後才能取下，只能取一次，要是信上別著的', () => {
+    expect(pryAttachment(entered(), 'a', ['a'])).toEqual({ ok: false, code: 'NOT_OPENED' });
+    const opened = must(openEnvelope(entered())).state;
+    expect(pryAttachment(opened, 'x', ['a'])).toEqual({ ok: false, code: 'NO_ATTACHMENT' });
+    const r = must(pryAttachment(opened, 'a', ['a', 'b']));
+    expect(r.state.attsTaken).toEqual(['a']);
+    expect(pryAttachment(r.state, 'a', ['a', 'b'])).toEqual({ ok: false, code: 'ALREADY_TAKEN' });
+    expect(must(pryAttachment(r.state, 'b', ['a', 'b'])).state.attsTaken).toEqual(['a', 'b']);
   });
   it('火漆：只有火漆信封、開信前才能撬', () => {
     expect(pryWax(entered(), 'kraft')).toEqual({ ok: false, code: 'NO_WAX' });

@@ -35,7 +35,7 @@ export async function assertCanSend(
   now: number,
   limit: { perDay: number; perRecipient: number } = { perDay: DAILY_SEND_LIMIT, perRecipient: SAME_RECIPIENT_PER_DAY },
 ): Promise<void> {
-  if (u.suspendedAt) fail(403, 'FORBIDDEN', '這個帳號因為被檢舉已經停權，不能再寄信。有疑問請來信聯絡我們。', { reason: 'SUSPENDED' });
+  if (u.suspendedAt) fail(403, 'FORBIDDEN', '這個帳號因為被檢舉已停權，不能再寄信。有疑問，寫信到網站公布的聯絡信箱。', { reason: 'SUSPENDED' });
   if (u.deletedAt) fail(403, 'FORBIDDEN', '這個帳號已經刪除', { reason: 'DELETED' });
   const since = new Date(now - DAY);
   const [all] = await db

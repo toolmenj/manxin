@@ -49,7 +49,7 @@ export function limit(rules: Rule[]) {
       const res = await hit(ctx.db, key, r.max, r.windowMs);
       if (!res.ok) {
         reply.header('retry-after', String(res.retryAfterSec));
-        throw new AppError(429, 'RATE_LIMITED', '太頻繁了，請稍後再試', { retryAfterSec: res.retryAfterSec });
+        throw new AppError(429, 'RATE_LIMITED', '太頻繁了，等一下再試', { retryAfterSec: res.retryAfterSec });
       }
     }
   };

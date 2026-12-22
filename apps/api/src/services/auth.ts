@@ -118,7 +118,7 @@ export async function verifyMagicLink(ctx: Ctx, token: string): Promise<{ user: 
       .from(loginTokens)
       .where(and(eq(loginTokens.tokenHash, sha256(token)), isNull(loginTokens.usedAt), gt(loginTokens.expiresAt, new Date(now))))
       .for('update');
-    const lt = rows[0] ?? fail(401, 'INVALID_TOKEN', '登入連結無效或已過期，請重新索取');
+    const lt = rows[0] ?? fail(401, 'INVALID_TOKEN', '登入連結失效了（15 分鐘內有效，限用一次）。重新寄一封');
     await tx.update(loginTokens).set({ usedAt: new Date(now) }).where(eq(loginTokens.tokenHash, lt.tokenHash));
     // 暫時帳號（D-056）：要求這封登入信的暫時帳號還在的話，把它接到這個信箱上
     const g = lt.guestUserId

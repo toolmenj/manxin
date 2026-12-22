@@ -1,5 +1,5 @@
 /**
- * 書桌：打字機（鍵盤輸入＋IME、拼音鍵盤）、手寫、改錯、謄抄、舊信紙、先放著、附件。
+ * 書桌：打字機（鍵盤輸入＋IME、拼音鍵盤）、手寫、改錯、謄寫、舊信紙、先放著、附件。
  * 書寫只送追加操作（SheetWriter）：字、塗改、筆畫、移動打字頭。落子無悔的防護在 lib/noRegret.ts。
  * 打字頭：點紙上的格子、方向鍵、Home／End 可以移過去（只能停在空格；明信片右半邊不能寫正文），Enter 換行；沒有退格。
  */
@@ -102,7 +102,7 @@ export function DeskPage() {
           setSaveStatus(st);
         },
         onError: (m) => toast(m),
-        // 別的分頁謄抄過：整封信重新讀（桌邊的舊信紙也會多一張）
+        // 別的分頁謄寫過：整封信重新讀（桌邊的舊信紙也會多一張）
         onSheetChanged: () =>
           void api
             .getLetter(id)
@@ -170,7 +170,7 @@ export function DeskPage() {
     };
   }, []);
 
-  /** 換了信紙（謄抄）或重新讀信 */
+  /** 換了信紙（謄寫）或重新讀信 */
   const setLetter = useCallback((letter: LetterDTO) => {
     setL(letter);
     if (writer.current && writer.current.sheetId !== letter.sheet.id) writer.current.reset(letter.sheet);
@@ -410,7 +410,7 @@ export function DeskPage() {
       onEscape: () => py.current?.clear(),
       onComposition: (t) => {
         tw.current?.comp(t);
-        if (t && st.current.prefs.twMode === 'py') nag('拼音鍵盤會自己選字，請先把電腦的輸入法切成英文。');
+        if (t && st.current.prefs.twMode === 'py') nag('拼音鍵盤會自己選字，先把電腦的輸入法切成英文。');
       },
       onKey: (e, ph) => tw.current?.onKey(e, ph),
       onNav: (k) => navCaret(k),
@@ -725,7 +725,7 @@ export function DeskPage() {
 
   const onCopy = () => {
     if (!sheet) return;
-    const w = sheet.mode === 'hand' ? '謄抄' : '謄打';
+    const w = sheet.mode === 'hand' ? '謄寫' : '謄寫';
     if (!hasContent(sheet)) {
       toast('這張還是空的，不用' + w + '。');
       return;
@@ -764,7 +764,7 @@ export function DeskPage() {
               closeModal();
               attach(nl);
               void app.refreshCounts();
-              toast('放進抽屜了。30 天後會問你一次。');
+              toast('收進抽屜了。30 天後會問你一次。');
             } catch (e) {
               toast((e as Error).message);
             }
@@ -777,7 +777,7 @@ export function DeskPage() {
   const takeOut = async (u: LetterDTO) => {
     if (!L) return;
     if (trip) {
-      toast('書桌上的信還在郵局櫃台，先把它帶回書桌再拿。');
+      toast('書桌上的信還在櫃台，先把它帶回書桌再拿。');
       return;
     }
     try {
@@ -863,7 +863,7 @@ export function DeskPage() {
   /** 上傳字型：先在瀏覽器試讀（讀不成就不送），再存到後端（D-027），存好就換上 */
   const onFontFile = async (f: File | undefined) => {
     if (!f) return;
-    const bad = () => toast('這個檔案讀不成字型。請用 ttf、otf、woff 或 woff2。');
+    const bad = () => toast('這個檔案讀不成字型。用 ttf、otf、woff 或 woff2。');
     if (!/\.(ttf|otf|woff2?)$/i.test(f.name)) return bad();
     try {
       if (typeof FontFace !== 'undefined') await new FontFace('mx-probe-' + uid(), await f.arrayBuffer()).load();
@@ -898,7 +898,7 @@ export function DeskPage() {
     setPrefs({ twMode: v });
     if (v !== 'py') py.current?.clear();
     if (sheet && !hasContent(sheet) && v === 'py') void patchSheet({ font: 'song' });
-    toast(v === 'keys' ? '用鍵盤打字。' : '換成拼音鍵盤：打羅馬拼音、按空白或數字選字，寫出來是簡體字。電腦的輸入法請切成英文。');
+    toast(v === 'keys' ? '用鍵盤打字。' : '換成拼音鍵盤：打羅馬拼音、按空白或數字選字，寫出來是簡體字。電腦的輸入法先切成英文。');
   };
 
   /* ---------- 畫面 ---------- */
@@ -1023,7 +1023,7 @@ export function DeskPage() {
                         data-tpl={tp.id}
                         aria-pressed={on}
                         aria-label={tp.name}
-                        title={`${tp.name}：${tp.note}`}
+                        title={tp.name}
                         disabled={locked || !!trip}
                         onClick={() => void patchSheet({ bgTemplate: tp.id })}
                         style={{ backgroundImage: `url(${fileUrl(tp.url)})` }}
@@ -1132,7 +1132,7 @@ export function DeskPage() {
                   {myFonts.map((f) => (
                     <li key={f.id}>
                       <span>{f.name}</span>
-                      <button type="button" className="btn small ghost" disabled={sheet.font === f.font} title={sheet.font === f.font ? '這張信紙正在用' : ''} onClick={() => void removeFont(f)}>
+                      <button type="button" className="btn small ghost" disabled={sheet.font === f.font} onClick={() => void removeFont(f)}>
                         刪除
                       </button>
                     </li>
@@ -1186,8 +1186,8 @@ export function DeskPage() {
           <DeskDeco desk={prefs.desk} />
           <div className="desk-lock" id="deskLock" hidden={!trip}>
             <div>
-              <b className="h2">信在郵局櫃台</b>
-              <p className="hint">信已經拿到郵局櫃台了。要再改，先到櫃台把它帶回書桌。</p>
+              <b className="h2">信在櫃台</b>
+              <p className="hint">信已經拿到櫃台了。要再改，先到櫃台把它帶回書桌。</p>
               <button type="button" className="btn primary" onClick={() => nav('/post')}>
                 去櫃台
               </button>
@@ -1209,7 +1209,7 @@ export function DeskPage() {
               {fixMode ? '改完了' : '改錯'}
             </button>
             <button type="button" className="btn" id="btnCopy" onClick={onCopy}>
-              {sheet.mode === 'hand' ? '謄抄' : '謄打'}
+              {sheet.mode === 'hand' ? '謄寫' : '謄寫'}
             </button>
             <span className="sp"></span>
             <button type="button" className="btn ghost" id="btnShelve" onClick={onShelve}>
@@ -1256,7 +1256,7 @@ export function DeskPage() {
           <p className="rule-note">
             落子無悔：沒有復原、沒有刪除、沒有橡皮擦，複製與貼上已停用。
             {saveStatus === 'saving' && <span className="save-st"> 收進抽屜裡…</span>}
-            {saveStatus === 'retrying' && <span className="save-st warn-text"> 連不上伺服器，字還在桌上，等一下自動再送。</span>}
+            {saveStatus === 'retrying' && <span className="save-st warn-text"> 連不上網路，字還在桌上，等一下自動再送。</span>}
           </p>
           <div className="atts" id="atts">
             {L.attachments.map((a) => (
@@ -1267,7 +1267,7 @@ export function DeskPage() {
                 onClick={() => openModal({ content: <ImageModal src={attachmentUrl(a.id)} /> })}
               >
                 <span className="clip"></span>
-                <img alt="附件照片" src={attachmentUrl(a.id)} />
+                <img alt="附件" src={attachmentUrl(a.id)} />
                 <button
                   type="button"
                   className="out"

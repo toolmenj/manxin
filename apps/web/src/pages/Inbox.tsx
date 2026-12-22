@@ -27,37 +27,56 @@ interface Item {
 
 const tokenOf = (link: string) => link.replace(/^\/r\//, '');
 
+/** 把信箱的清單全部取回來（含這個瀏覽器開過的別的連結）。 */
+async function loadInbox(signedIn: boolean): Promise<Item[]> {
+  const box: InboxItemDTO[] = signedIn ? await api.inbox().then((r) => r.letters).catch(() => []) : [];
+  const out: Item[] = box.map((l) => ({
+    token: tokenOf(l.link),
+    no: l.no,
+    opened: l.opened,
+    fromName: l.fromName,
+    postcard: l.postcard,
+    office: '',
+    sentAt: l.sentAt,
+    mine: true,
+  }));
+  const seen = new Set(out.map((x) => x.no));
+  await Promise.all(
+    Object.entries(knownTokens())
+      .filter(([no]) => !seen.has(no))
+      .map(async ([no, token]) => {
+        try {
+          const r = await api.recv(token);
+          out.push({ token, no, opened: r.recv.opened, fromName: r.fromName, postcard: r.pkg.env === 'card', office: r.office, sentAt: r.sentAt, mine: false });
+        } catch {
+          /* 連結失效（改寄、退回）就不列 */
+        }
+      }),
+  );
+  out.sort((a, b) => b.sentAt - a.sentAt);
+  return out;
+}
+
+/** 換到收信頁之前先取好清單（App.tsx 換頁時呼叫），進去就是完整的，不用看「打開信箱…」等半天。只用一次、半分鐘內有效 */
+let pre: { signedIn: boolean; at: number; items: Promise<Item[]> } | null = null;
+export function prefetchInbox(signedIn: boolean): Promise<unknown> {
+  const items = loadInbox(signedIn);
+  pre = { signedIn, at: Date.now(), items };
+  return items;
+}
+const takeInbox = (signedIn: boolean): Promise<Item[]> | null => {
+  const p = pre;
+  pre = null;
+  return p && p.signedIn === signedIn && Date.now() - p.at < 30000 ? p.items : null;
+};
+
 function useInbox(): Item[] | null {
   const app = useApp();
   const [items, setItems] = useState<Item[] | null>(null);
   useEffect(() => {
     let alive = true;
     (async () => {
-      const box: InboxItemDTO[] = app.user ? await api.inbox().then((r) => r.letters).catch(() => []) : [];
-      const out: Item[] = box.map((l) => ({
-        token: tokenOf(l.link),
-        no: l.no,
-        opened: l.opened,
-        fromName: l.fromName,
-        postcard: l.postcard,
-        office: '',
-        sentAt: l.sentAt,
-        mine: true,
-      }));
-      const seen = new Set(out.map((x) => x.no));
-      await Promise.all(
-        Object.entries(knownTokens())
-          .filter(([no]) => !seen.has(no))
-          .map(async ([no, token]) => {
-            try {
-              const r = await api.recv(token);
-              out.push({ token, no, opened: r.recv.opened, fromName: r.fromName, postcard: r.pkg.env === 'card', office: r.office, sentAt: r.sentAt, mine: false });
-            } catch {
-              /* 連結失效（改寄、退回）就不列 */
-            }
-          }),
-      );
-      out.sort((a, b) => b.sentAt - a.sentAt);
+      const out = await (takeInbox(!!app.user) ?? loadInbox(!!app.user));
       if (alive) setItems(out);
     })();
     return () => {
@@ -132,10 +151,10 @@ export function InboxPage() {
           <p>
             {TT('{x}寄來的{y}，{z}{w}寄出，現在送到了。', { x: s.fromName || T('有個人'), y: T(s.postcard ? '明信片' : '信'), z: fmt(s.sentAt, { time: false }), w: s.office ? TT('從{x}', { x: T(s.office) }) : '' })}
           </p>
-          <p>{T('信要自己拆。點下面的按鈕。')}</p>
+          <p>{T('信要自己打開。點下面的按鈕。')}</p>
           <div>
             <button type="button" className="btn primary" id="rvEnter" onClick={() => nav('/r/' + s.token)}>
-              {T('去拆信')}
+              {T('去打開')}
             </button>
           </div>
         </div>

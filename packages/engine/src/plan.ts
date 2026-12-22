@@ -149,7 +149,7 @@ export function plan(ship: PlanInput, deps: PlanDeps = {}): Plan {
     tx: '交由投遞人員',
     pl: stops[stops.length - 1]!,
   });
-  ev.push({ t: deliver, tx: '已投遞至收件人電子信箱', pl: ship.env.toEmail, k: 'ok' });
+  ev.push({ t: deliver, tx: '已投遞至收件人信箱', pl: ship.env.toEmail, k: 'ok' });
   wev.forEach((w) => {
     if (w.t > start && w.t < deliver) ev.push(w);
   });

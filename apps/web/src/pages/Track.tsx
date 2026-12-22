@@ -279,7 +279,7 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
             <span>{TT('{x} 收', { x: ship.env.fromName || ship.env.fromEmail })}</span>
           </div>
           <p className="hint" style={{ maxWidth: '36ch' }}>
-            {TT('郵戳依目的地「{x}」而定，日期是公元。', { x: ship.returnPostmark.place })}
+            {TT('郵戳地名是目的地「{x}」。', { x: ship.returnPostmark.place })}
           </p>
         </div>
       )}
@@ -292,7 +292,7 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
                   {T('去收件人信箱')}
                 </button>
               ) : (
-                <span className="hint">{T('已投進收件人的信箱，等對方拆開。')}</span>
+                <span className="hint">{T('已投進收件人的信箱，等對方打開。')}</span>
               )
             ) : (
               <span className="hint">{TT('改寄中，{x} 重新投遞。', { x: fmt(ship.curDeliver) })}</span>

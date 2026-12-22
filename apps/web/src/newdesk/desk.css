@@ -25,7 +25,7 @@
 .nd-paper-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;max-width:none}
 /* 信紙的白底用組員畫的「信纸垫底-标准」（形狀跟外框線一樣是斜的）；明信片與全螢幕沒有對應的圖，用純白 */
 .nd-paper-white{position:absolute;inset:0;background:url('/newart/信纸垫底-标准.png') center/100% 100% no-repeat;z-index:-1}
-.nd-postcard .nd-paper-white{inset:1%;background:white}
+.nd-postcard .nd-paper-white{inset:2.2% 1.5% 2.5% 1.1%;background:white}
 .nd-desk.nd-full .nd-paper-white{inset:1% 1.2% 0;background:white}
 /* 位置與角度照「信纸」外框線量的（線約斜 3.9 度）：寫字的紙要整張落在框線裡面，不能蓋到上緣的線 */
 .nd-paper-content{position:absolute;left:2.6%;right:7.4%;top:9.1%;bottom:0;overflow:hidden;clip-path:inset(0);background:white;transform:rotate(-3.9deg);transform-origin:top left}
@@ -59,10 +59,6 @@
 /* 文字貼紙：只有字和游標，沒有框。要用 !important 蓋過 skin-slow 對所有 textarea 的虛線框、白底與內距（不然框的寬度、字的位置都跟寫定後對不上） */
 .nd .nd-type-block{position:absolute;pointer-events:auto;background:transparent!important;border:0!important;resize:none;outline:0!important;overflow:hidden;padding:0!important;margin:0;white-space:pre;overflow-wrap:normal;box-shadow:none!important;font-family:inherit!important;color:inherit!important;font-weight:inherit!important;border-radius:0;min-height:0;letter-spacing:0;cursor:text;touch-action:none;caret-color:currentColor}
 .nd .nd-type-block.nd-dragging{cursor:grabbing}
-/* 拉寬的把手（她畫的「滑块」圓圈）：點進字裡面才出現 */
-.nd .nd-block-grip{position:absolute;display:none;pointer-events:auto;cursor:ew-resize;touch-action:none;user-select:none;-webkit-user-drag:none}
-.nd .nd-block-grip.on{display:block}
-.nd .nd-type-block[readonly]+.nd-block-grip,.nd .nd-document.nd-inking .nd-block-grip{display:none!important}
 .nd .nd-type-block.nd-vertical{writing-mode:vertical-rl;text-orientation:upright}
 .nd .nd-type-block[readonly]{pointer-events:none}
 .nd .nd-document.nd-inking .nd-type-block{pointer-events:none}
@@ -169,6 +165,8 @@
 .nd-attachment-list{max-width:300px;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}
 .nd-att{display:flex;flex-direction:column;align-items:center}
 .nd-att img{max-width:130px;max-height:110px;object-fit:contain;display:block}
+.nd-att-del{margin-top:4px;padding:4px 8px;color:#303b66;line-height:0}
+.nd-att-del:hover{color:#6072bf}
 .nd-bubble .nd-object.nd-attachment-upload{width:69px;height:76px}
 .nd-action-row{display:flex;gap:30px;justify-content:flex-end;margin-top:18px}
 .nd-bubble .nd-action-row .nd-object{width:30px;height:32px}

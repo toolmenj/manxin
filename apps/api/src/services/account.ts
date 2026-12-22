@@ -50,7 +50,7 @@ async function fontsUsedBySent(db: Db, userId: string): Promise<Set<string>> {
 export async function deleteAccount(ctx: Ctx, userId: string, confirmEmail: string): Promise<void> {
   await ctx.db.transaction(async (tx) => {
     const u = await lockUser(tx, userId);
-    if (normEmail(confirmEmail) !== u.email) fail(422, 'INVALID_EMAIL', '請輸入自己的信箱確認要刪除');
+    if (normEmail(confirmEmail) !== u.email) fail(422, 'INVALID_EMAIL', '要輸入自己的信箱才能刪除');
     const now = new Date(ctx.clock.now());
     const email = u.email;
 

@@ -91,7 +91,7 @@ export async function assertFontUsable(db: Db, userId: string, font: string): Pr
     .select({ id: fonts.id })
     .from(fonts)
     .where(and(eq(fonts.id, id!), eq(fonts.userId, userId)));
-  if (!rows.length) fail(422, 'INVALID_OP', '沒有這個字型，請先上傳');
+  if (!rows.length) fail(422, 'INVALID_OP', '沒有這個字型，先上傳');
 }
 
 export async function addFont(ctx: Ctx, userId: string, file: { name: string; data: Buffer }): Promise<FontDTO> {
@@ -99,7 +99,7 @@ export async function addFont(ctx: Ctx, userId: string, file: { name: string; da
   const ext = m?.[1]!.toLowerCase() ?? '';
   if (!['ttf', 'otf', 'woff', 'woff2'].includes(ext)) fail(422, 'INVALID_OP', '只接受 ttf、otf、woff、woff2 字型檔', { reason: 'BAD_EXT' });
   const fmt = sniffFont(file.data);
-  if (!fmt || !extOk(ext, fmt)) fail(422, 'INVALID_OP', '這個檔案讀不成字型，請用 ttf、otf、woff 或 woff2', { reason: 'BAD_FONT' });
+  if (!fmt || !extOk(ext, fmt)) fail(422, 'INVALID_OP', '這個檔案讀不成字型。用 ttf、otf、woff 或 woff2', { reason: 'BAD_FONT' });
   return ctx.db.transaction(async (tx) => {
     // 鎖住使用者：同時上傳好幾個也不會超過上限（review M13）
     await lockUser(tx, userId);

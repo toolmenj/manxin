@@ -1,5 +1,5 @@
 /**
- * 郵局櫃台：選信封／郵票／郵戳、確認地址、信封上的字、裝信、封口、貼郵票、蓋郵戳、投郵筒。
+ * 櫃台：選信封／郵票／郵戳、確認地址、信封上的字、裝信、封口、貼郵票、蓋郵戳、投郵筒。
  */
 import {
   envLocked,
@@ -15,7 +15,7 @@ import {
   type Stroke,
   type MailboxColor,
 } from '@manxin/engine';
-import type { CounterDTO, EnvAddress, EnvelopeText, TripDTO } from '@manxin/shared';
+import type { CounterDTO, EnvAddress, EnvBox, EnvelopeText, TripDTO } from '@manxin/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import { ms, type Ctx } from '../context.ts';
 import type { Db } from '../db/client.ts';
@@ -37,10 +37,10 @@ import {
 type CounterRow = typeof counters.$inferSelect;
 type LetterRow = typeof letters.$inferSelect;
 
-/* ---------- 到郵局櫃台 ---------- */
+/* ---------- 到櫃台 ---------- */
 
 /**
- * 把信拿到郵局櫃台（D-076：不用選地點、不用等路程，按了就到）。
+ * 把信拿到櫃台（D-076：不用選地點、不用等路程，按了就到）。
  * 已經在櫃台就回目前的狀態，不算錯（重複點、舊資料裡還在「路上」的也直接算到了）。
  */
 export async function startTrip(
@@ -83,7 +83,7 @@ export async function getTrip(ctx: Ctx, userId: string, letterId: string): Promi
 export async function setBox(ctx: Ctx, userId: string, letterId: string, box: MailboxColor): Promise<TripDTO> {
   return ctx.db.transaction(async (tx) => {
     const L = await getLetter(tx, userId, letterId, true);
-    const t = (await activeTrip(tx, L.id)) ?? fail(409, 'NOT_AT_POST_OFFICE', '人不在郵局裡');
+    const t = (await activeTrip(tx, L.id)) ?? fail(409, 'NOT_AT_POST_OFFICE', '人不在櫃台');
     await tx.update(trips).set({ box }).where(eq(trips.id, t.id));
     return tripDTO({ ...t, box });
   });
@@ -93,7 +93,7 @@ export async function setBox(ctx: Ctx, userId: string, letterId: string, box: Ma
 export async function goHome(ctx: Ctx, userId: string, letterId: string): Promise<void> {
   await ctx.db.transaction(async (tx) => {
     const L = await getLetter(tx, userId, letterId, true);
-    const t = (await activeTrip(tx, L.id)) ?? fail(409, 'NO_TRIP', '信不在郵局');
+    const t = (await activeTrip(tx, L.id)) ?? fail(409, 'NO_TRIP', '信不在櫃台');
     await tx.update(trips).set({ endedAt: ctx.clock.date(), endReason: 'home' }).where(eq(trips.id, t.id));
   });
 }
@@ -132,11 +132,12 @@ export async function resetAddrOk(db: Db, letterId: string, now: Date): Promise<
 
 async function envelopeText(db: Db, letterId: string): Promise<{ from: EnvelopeText; to: EnvelopeText }> {
   const ops = await db.select().from(envelopeOps).where(eq(envelopeOps.letterId, letterId)).orderBy(asc(envelopeOps.seq));
-  const out = { from: { c: [] as string[], s: [] as Stroke[] }, to: { c: [] as string[], s: [] as Stroke[] } };
+  const out: { from: EnvelopeText; to: EnvelopeText } = { from: { c: [], s: [] }, to: { c: [], s: [] } };
   for (const o of ops) {
     const z = out[o.zone as 'from' | 'to'];
-    const op = o.op as { kind: 'chars'; text: string } | { kind: 'stroke'; stroke: Stroke };
+    const op = o.op as { kind: 'chars'; text: string } | { kind: 'stroke'; stroke: Stroke } | { kind: 'box'; box: EnvBox };
     if (op.kind === 'chars') z.c.push(...splitChars(op.text));
+    else if (op.kind === 'box') (z as EnvelopeText).b = op.box; // 位置只看最後一次
     else z.s.push(op.stroke);
   }
   return out;
@@ -182,7 +183,7 @@ async function atCounter(ctx: Ctx, db: Db, userId: string, letterId: string): Pr
   const L = await getLetter(db, userId, letterId, true);
   if (L.status !== 'drafting') fail(409, 'LETTER_LOCKED', L.status === 'sent' ? '信已經寄出' : '這封信不在書桌上');
   const t = await activeTrip(db, L.id);
-  if (!t) fail(409, 'NOT_AT_POST_OFFICE', '人不在郵局裡');
+  if (!t) fail(409, 'NOT_AT_POST_OFFICE', '人不在櫃台');
   const rows = await db.select().from(counters).where(eq(counters.letterId, L.id)).for('update');
   return { L, c: rows[0] ?? (await ensureCounter(db, L, ctx.clock.now())) };
 }
@@ -273,17 +274,21 @@ export async function confirmAddress(ctx: Ctx, userId: string, letterId: string)
     const { L, c } = await atCounter(ctx, tx, userId, letterId);
     const env = { ...EMPTY_ENV, ...(L.env as Partial<EnvAddress>) };
     const bad = [!EMAIL_RE.test(env.fromEmail) && 'fromEmail', !EMAIL_RE.test(env.toEmail) && 'toEmail'].filter(Boolean);
-    if (bad.length) fail(422, 'INVALID_EMAIL', '寄件人和收件人的電子信箱都要填，格式像 name@example.com', { fields: bad });
+    if (bad.length) fail(422, 'INVALID_EMAIL', '寄件人和收件人的信箱都要填，格式像 name@example.com', { fields: bad });
     return save(ctx, tx, c, { addrOk: true });
   });
 }
 
-/** 信封上的字：只追加 */
+/**
+ * 信封上的字：只追加（資料庫不能改、不能刪）。
+ * 除了字與筆畫，還能追加「位置」：打字的那一塊被移動、調寬之後，寄出前寫一筆，只認最後一筆。
+ * 信封階段沒有落子無悔：位置可以一直改，寫字也是寄出前才一次寫進來（改字在畫面上改，不靠後端）。
+ */
 export async function appendEnvelope(
   ctx: Ctx,
   userId: string,
   letterId: string,
-  body: { zone: 'from' | 'to'; text?: string; stroke?: Stroke; opId?: string },
+  body: { zone: 'from' | 'to'; text?: string; stroke?: Stroke; box?: EnvBox; opId?: string },
 ): Promise<CounterDTO> {
   return ctx.db.transaction(async (tx) => {
     const { c } = await atCounter(ctx, tx, userId, letterId);
@@ -297,7 +302,14 @@ export async function appendEnvelope(
       if (done.length) return counterDTO(tx, c);
     }
     let op;
-    if (body.text !== undefined && body.stroke === undefined) {
+    const given = [body.text, body.stroke, body.box].filter((v) => v !== undefined).length;
+    if (given !== 1) fail(400, 'BAD_REQUEST', 'text、stroke、box 要剛好給一個');
+    if (body.box !== undefined) {
+      const { x, y, w } = body.box;
+      // 位置在信封裡面：左上角落在信封內，寬度至少 8%、右邊不超出信封
+      if (![x, y, w].every(Number.isFinite) || x < 0 || y < 0 || y > 98 || w < 8 || x + w > 100.01) fail(422, 'INVALID_OP', '位置不在信封裡');
+      op = { kind: 'box', box: { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, w: Math.round(w * 100) / 100 } };
+    } else if (body.text !== undefined && body.stroke === undefined) {
       const n = splitChars(body.text).length;
       if (n === 0 || n > 200) fail(422, 'INVALID_OP', '信封上一次寫 1～200 個字');
       op = { kind: 'chars', text: body.text };
@@ -307,7 +319,7 @@ export async function appendEnvelope(
         Array.isArray(s.pts) && s.pts.length >= 1 && s.pts.length <= 5000 && s.pts.every((p) => p.length === 3 && p.every(Number.isFinite));
       if (!PENS.includes(s.pen) || !/^#[0-9A-Fa-f]{6}$/.test(s.color) || !okPts) fail(422, 'INVALID_OP', '筆畫資料不正確');
       op = { kind: 'stroke', stroke: { pen: s.pen, color: s.color, pts: s.pts.map((p) => p.map((v) => Math.round(v * 1e4) / 1e4)) } };
-    } else fail(400, 'BAD_REQUEST', 'text 與 stroke 要剛好給一個');
+    } else fail(400, 'BAD_REQUEST', 'text、stroke、box 要剛好給一個');
     const cnt = await tx.select({ seq: envelopeOps.seq }).from(envelopeOps).where(eq(envelopeOps.letterId, c.letterId));
     await tx.insert(envelopeOps).values({ letterId: c.letterId, seq: cnt.length, zone: body.zone, op, opId: opId ?? null, createdAt: ctx.clock.date() });
     return counterDTO(tx, c);
@@ -319,7 +331,7 @@ export async function insertLetter(ctx: Ctx, userId: string, letterId: string): 
   return ctx.db.transaction(async (tx) => {
     const { c } = await atCounter(ctx, tx, userId, letterId);
     if (c.env === 'card') fail(422, 'INVALID_OP', '明信片不用信封');
-    if (c.inserted) fail(409, 'ALREADY_DONE', '已經放進去了');
+    if (c.inserted) fail(409, 'ALREADY_DONE', '已經裝進去了');
     return save(ctx, tx, c, { inserted: true });
   });
 }
@@ -327,7 +339,7 @@ export async function insertLetter(ctx: Ctx, userId: string, letterId: string): 
 export async function seal(ctx: Ctx, userId: string, letterId: string): Promise<CounterDTO> {
   return ctx.db.transaction(async (tx) => {
     const { c } = await atCounter(ctx, tx, userId, letterId);
-    if (!c.inserted) fail(409, 'INVALID_STATE', '信還沒放進信封');
+    if (!c.inserted) fail(409, 'INVALID_STATE', '信還沒裝進信封');
     if (c.sealed) fail(409, 'ALREADY_DONE', '已經封好了');
     return save(ctx, tx, c, { sealed: true });
   });

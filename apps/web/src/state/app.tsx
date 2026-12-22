@@ -257,7 +257,7 @@ export function AppProvider({ children, initialUser }: { children: ReactNode; in
     setCounts({
       track: sh?.shipments.length ?? 0,
       tomb: tb ? tb.sheets.length + tb.unsent.length : 0,
-      coll: co ? co.letters.length + co.stamps.length + co.waxes.length : 0,
+      coll: co ? co.letters.length + co.stamps.length + co.waxes.length + ((co as { photos?: unknown[] }).photos?.length ?? 0) : 0,
       inbox: ib,
     });
   }, [user]);

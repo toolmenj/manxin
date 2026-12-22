@@ -9,7 +9,7 @@
  * - SEQ_CONFLICT（別的分頁也在寫）：重新讀信紙，排隊中的操作照樣追加上去：
  *   - 塗改記的是「哪一個操作的第幾個字」，送出時才換成伺服器上的位置，不會劃到別的分頁的字（H2）。
  *   - 格位排版時，打字前先確認伺服器上的打字頭還在這批字預期的起點，不在就補一個移動。
- * - SHEET_CHANGED（別的地方謄抄過）：排隊中的操作不屬於新的紙，丟掉並提醒。
+ * - SHEET_CHANGED（別的地方謄寫過）：排隊中的操作不屬於新的紙，丟掉並提醒。
  * - WRONG_MODE（後端還在另一種書寫方式）：先切過去再重送同一筆，不丟掉。
  * - 其他錯誤（信鎖住了、操作不合法）：丟掉這個操作，重新讀信紙，提醒使用者。
  * - 離開書桌（retire）：不再收新的字，但把排隊中的送完才停（M7）。
@@ -60,7 +60,7 @@ export interface WriterDeps {
   setMode?: (mode: 'type' | 'hand') => Promise<Parameters<SheetWriter['setMeta']>[0]>;
   onChange: (display: SheetDTO, status: WriterStatus) => void;
   onError: (msg: string) => void;
-  /** 信紙在別的地方換過了（謄抄）：書桌要重新讀整封信 */
+  /** 信紙在別的地方換過了（謄寫）：書桌要重新讀整封信 */
   onSheetChanged?: (fresh: SheetDTO | null) => void;
   /** 測試用：退避等待 */
   sleep?: (ms: number) => Promise<void>;
@@ -220,7 +220,7 @@ export class SheetWriter {
     return this.confirmed.id;
   }
 
-  /** 換一張信紙（謄抄後、重新載入後）；佇列要先清空才能換 */
+  /** 換一張信紙（謄寫後、重新載入後）；佇列要先清空才能換 */
   reset(sheet: SheetDTO): void {
     if (sheet.id !== this.confirmed.id) this.bases.clear();
     this.confirmed = sheet;
@@ -262,7 +262,7 @@ export class SheetWriter {
     return ok;
   }
 
-  /** 等佇列送完（謄抄、出門前要先等） */
+  /** 等佇列送完（謄寫、出門前要先等） */
   async flush(timeoutMs = 15000): Promise<boolean> {
     const t0 = Date.now();
     while (this.waiting() && Date.now() - t0 < timeoutMs && !this.stopped) await new Promise((r) => setTimeout(r, 40));

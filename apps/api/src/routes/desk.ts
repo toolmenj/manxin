@@ -161,7 +161,7 @@ export async function deskRoutes(app: FastifyInstance) {
       reply.status(201).send(await appendToSheet(ctx, user(req).id, req.params.id, { kind: 'scan', attachmentId: req.body.attachmentId })),
   );
 
-  /* ---- 謄抄與舊信紙 ---- */
+  /* ---- 謄寫與舊信紙 ---- */
 
   app.post<IdP>('/letters/:id/transcribe', { schema: { params: uuidParam() } }, async (req) => transcribe(ctx, user(req).id, req.params.id));
 
@@ -186,7 +186,7 @@ export async function deskRoutes(app: FastifyInstance) {
     '/letters/:id/attachments',
     { preHandler: uploadLimit, schema: { params: uuidParam(), querystring: obj({ purpose: enm(...PURPOSES) }) } },
     async (req, reply) => {
-      if (!req.isMultipart()) fail(415, 'BAD_REQUEST', '請用 multipart/form-data 上傳，欄位名稱 file');
+      if (!req.isMultipart()) fail(415, 'BAD_REQUEST', '用 multipart/form-data 上傳，欄位名稱 file');
       const file = await req.file();
       if (!file) fail(400, 'BAD_REQUEST', '沒有檔案');
       const data = await file!.toBuffer();
@@ -214,7 +214,7 @@ export async function deskRoutes(app: FastifyInstance) {
   /* ---- 自訂字型（D-027：存在後端；信紙設定 font = 'f:<id>'） ---- */
 
   app.post('/fonts', { preHandler: uploadLimit }, async (req, reply) => {
-    if (!req.isMultipart()) fail(415, 'BAD_REQUEST', '請用 multipart/form-data 上傳，欄位名稱 file');
+    if (!req.isMultipart()) fail(415, 'BAD_REQUEST', '用 multipart/form-data 上傳，欄位名稱 file');
     // 中文字型檔很大，上限另外設（FONT_MAX_BYTES），不跟圖片共用
     const file = await req.file({ limits: { fileSize: ctx.cfg.fontMaxBytes, files: 1 } });
     if (!file) fail(400, 'BAD_REQUEST', '沒有檔案');

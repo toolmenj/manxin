@@ -124,6 +124,8 @@ describe('自訂字型（D-027）', () => {
     expect(L.sheet.fontUrl).toBe(`/fonts/${f.id}`);
     // 換回內建字型：fontUrl 是 null
     expect(json(await t.req('PATCH', `/letters/${id}/sheet`, me, { font: 'kai' })).fontUrl).toBeNull();
+    // 新書桌的字型選單有宋體、黑體、楷體三個，三個都要收（黑體以前漏在清單外，選了會說「沒有這個字型」）
+    for (const f of ['song', 'hei', 'kai']) expect((await t.req('PATCH', `/letters/${id}/sheet`, me, { font: f })).statusCode).toBe(200);
 
     const theirs = json(await uploadFont(t, other, 'x.ttf', fakeFont(TTF)));
     expect((await t.req('PATCH', `/letters/${id}/sheet`, me, { font: theirs.font })).statusCode).toBe(422);
@@ -154,7 +156,7 @@ describe('信紙圖樣範本庫', () => {
     expect((await t.req('GET', '/paper-templates/..%2Fx.svg')).statusCode).toBe(400);
   });
 
-  it('信件指定範本：樣式變成 custom、和上傳的圖樣二選一、謄抄沿用', async () => {
+  it('信件指定範本：樣式變成 custom、和上傳的圖樣二選一、謄寫沿用', async () => {
     const L = json(await t.req('POST', '/letters', me, {}));
     let sh = json(await t.req('PATCH', `/letters/${L.id}/sheet`, me, { bgTemplate: 'huajian' }));
     expect(sh).toMatchObject({ style: 'custom', bgTemplate: 'huajian', bgAttachmentId: null });

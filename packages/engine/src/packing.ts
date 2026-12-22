@@ -22,7 +22,7 @@ export const ENVS: Readonly<Record<EnvelopeKind, EnvelopeSpec>> = {
   post: { label: '郵政信封', sub: '易撕帶封口', w: 1.05, h: 0.52, cl: 'strip', ar: 2.02 },
   kraft: { label: '牛皮紙信封', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 2.02 },
   chinese: { label: '中式直式信封', sub: '膠貼・紅框', w: 0.45, h: 0.86, cl: 'glue', ar: 0.52 },
-  wax: { label: '米白方信封', sub: '火漆蠟封', w: 0.75, h: 0.55, cl: 'wax', ar: 1.36 },
+  wax: { label: '硫酸紙信封', sub: '火漆封口', w: 0.75, h: 0.55, cl: 'wax', ar: 1.36 },
   custom: { label: '自己上傳', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 2.02 },
   card: { label: '明信片', sub: '不用信封', w: 9, h: 9, cl: 'none', ar: 1.5 },
 };
@@ -58,18 +58,18 @@ export type MissingCode = 'ADDRESS' | 'INSERT' | 'SEAL' | 'STAMP';
 
 export const MISSING_LABEL: Readonly<Record<MissingCode, string>> = {
   ADDRESS: '確認地址',
-  INSERT: '把信放進信封',
+  INSERT: '裝進信封',
   SEAL: '封口',
   STAMP: '貼郵票',
 };
 
-/** 寄出前還缺什麼（郵戳可以不蓋） */
+/** 寄出前還缺什麼（郵戳可以不蓋；硫酸紙信封不貼郵票，壓火漆就是封口） */
 export function missing(c: CounterLike): MissingCode[] {
   const m: MissingCode[] = [];
   if (!c.addrOk) m.push('ADDRESS');
   if (!c.inserted) m.push('INSERT');
   else if (!c.sealed) m.push('SEAL');
-  if (!c.stampPos) m.push('STAMP');
+  if (!c.stampPos && c.env !== 'wax') m.push('STAMP');
   return m;
 }
 

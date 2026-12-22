@@ -70,10 +70,10 @@ test('收下 → 檢舉並封鎖 → 管理員停權；帳號設定與隱私權�
   await expect(rp.locator('#rvTake')).toBeVisible();
   expect((await (await rp.request.get(`${API}/r/${token}`)).json()).recv.entered).toBe(false);
   await rp.locator('#rvTake').click();
-  await expect(rp.locator('#rvFlip')).toBeVisible();
+  await expect(rp.locator('#rvOpen')).toBeVisible();
 
-  /* 「翻面」按鈕要看得清楚（文字與底色對比 ≥ 4.5，WCAG AA）。年代風格不能切換了，只驗現在這一種 */
-  const ratio = await rp.locator('#rvFlip').evaluate((el) => {
+  /* 「打開信封」按鈕要看得清楚（文字與底色對比 ≥ 4.5，WCAG AA）。年代風格不能切換了，只驗現在這一種 */
+  const ratio = await rp.locator('#rvOpen').evaluate((el) => {
     const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
     const lum = ([r, g, b]: number[]) => {
       const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

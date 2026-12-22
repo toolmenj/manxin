@@ -106,6 +106,6 @@ export interface ReturnPostmark {
   /** 0 雙圓、1 三圓、2 橢圓、3 六角 */
   shape: number;
   color: string;
-  /** 民國日期 115.10.14 */
+  /** 公曆日期 2026.10.14 */
   date: string;
 }

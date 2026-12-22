@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router';
 import { Empty, Modal } from './components/common.tsx';
+import { FastForward } from './components/FastForward.tsx';
 import { Header, viewOf } from './components/Header.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AccountPage } from './pages/Account.tsx';
@@ -10,11 +11,11 @@ import { CollectionPage } from './pages/Collection.tsx';
 import { DrawerPage } from './pages/Drawer.tsx';
 import { DeskPage } from './pages/Desk.tsx';
 import { HomePage } from './pages/Home.tsx';
-import { InboxPage } from './pages/Inbox.tsx';
+import { InboxPage, prefetchInbox } from './pages/Inbox.tsx';
 import { LoginPage } from './pages/Login.tsx';
 import { MailboxPage } from './pages/Mailbox.tsx';
 import { PostPage } from './pages/Post.tsx';
-import { ReceivePage } from './pages/Receive.tsx';
+import { prefetchRecv, ReceivePage } from './pages/Receive.tsx';
 import { TombPage } from './pages/Tomb.tsx';
 import { TrackPage } from './pages/Track.tsx';
 import { CoverPage } from './newdesk/Cover.tsx';
@@ -59,26 +60,38 @@ function DrawerRoute() {
 }
 
 /**
- * 換頁前先把那一頁的圖全部載好再切過去（newdesk/preload.ts）：載的時候還停在原本那一頁，第一次進站則是空白底加一條細細的進度線。
- * 載好後在背景接著載下一批可能去的頁面。
+ * 換頁前先把那一頁的圖和資料全部載好再切過去：圖照 newdesk/preload.ts 的清單；收信頁（/r/…）先取好那封信、
+ * 信箱（/inbox）先取好清單。載的時候還停在原本那一頁，第一次進站則是空白底加一條細細的進度線，不會進了頁面才看到「讀取中」。
+ * 資料最多等 8 秒，之後照樣進頁面（頁面自己還會再取、顯示該有的錯誤）。載好後在背景接著載下一批可能去的頁面。
  */
+const DATA_WAIT = 8000;
+function dataGate(pathname: string, signedIn: boolean, userLoading: boolean): Promise<unknown> | null {
+  let p: Promise<unknown> | null = null;
+  if (pathname.startsWith('/r/')) p = prefetchRecv(decodeURIComponent(pathname.slice(3)));
+  else if (pathname === '/inbox' && !userLoading) p = prefetchInbox(signedIn);
+  return p && Promise.race([p, new Promise((ok) => setTimeout(ok, DATA_WAIT))]);
+}
+const needsData = (pathname: string) => pathname.startsWith('/r/') || pathname === '/inbox';
+
 function useLoadedLocation(): { shown: Location | null; progress: number | null } {
   const loc = useLocation();
+  const app = useApp();
   const [shown, setShown] = useState<Location | null>(() => {
     const k = pageKey(loc.pathname);
-    return !k || isReady(k) ? loc : null;
+    return (!k || isReady(k)) && !needsData(loc.pathname) ? loc : null;
   });
   const [progress, setProgress] = useState<number | null>(null);
   useEffect(() => {
     const k = pageKey(loc.pathname);
-    if (!k || isReady(k)) {
+    if ((!k || isReady(k)) && !needsData(loc.pathname)) {
       setShown(loc);
       setProgress(null);
       return;
     }
     let live = true;
-    setProgress(0);
-    void preloadPage(k, (d, n) => live && setProgress(d / n)).then(() => {
+    setProgress(0.08);
+    const imgs = k && !isReady(k) ? preloadPage(k, (d, n) => live && setProgress(Math.max(0.08, d / n))) : Promise.resolve();
+    void Promise.all([imgs, dataGate(loc.pathname, !!app.user, app.userLoading)]).then(() => {
       if (!live) return;
       setShown(loc);
       setProgress(null);
@@ -86,6 +99,7 @@ function useLoadedLocation(): { shown: Location | null; progress: number | null 
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loc]);
   const shownKey = shown ? pageKey(shown.pathname) : null;
   useEffect(() => (shownKey ? preloadNext(shownKey) : undefined), [shownKey]);
@@ -125,6 +139,7 @@ function Shell() {
       <ErrorBoundary resetKey={loc.pathname}>
         {nd}
         <Modal />
+        <FastForward />
         {bar}
       </ErrorBoundary>
     );

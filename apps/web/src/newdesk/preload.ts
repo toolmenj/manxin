@@ -14,8 +14,8 @@ export type PageKey = 'cover' | 'desk' | 'drawer' | 'receive' | 'login' | 'post'
 const COMMON = ['鼠标', '鼠标气泡-始', '鼠标气泡-终', '鼠标气泡-中', '叉', '窗口', '窗口垫底', '大气泡中间', '大气泡四角'];
 /** 設定氣泡（音量）、語言氣泡 */
 const BUBBLES = ['语言-单行', '滑条-单行', '滑块'];
-/** 這一頁的紙紋與框 */
-const PAGE = ['纸纹通用正片叠底', '窗口-折痕正片叠底'];
+/** 這一頁的框 */
+const PAGE = ['窗口-折痕正片叠底'];
 
 export const coverArt = (l: Lang): string => (l === 'en' ? '封面-英' : l === 'ja' ? '封面-日' : l === 'zh-TW' ? '封面-繁' : '封面-简');
 const ALL_COVERS = ['封面-繁', '封面-简', '封面-英', '封面-日'];

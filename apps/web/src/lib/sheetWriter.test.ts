@@ -204,7 +204,7 @@ describe('SheetWriter：書寫只送追加操作', () => {
     const onError = vi.fn();
     const onSheetChanged = vi.fn();
     const w = writerOn(srv, { onError, onSheetChanged });
-    srv.set(sheet({ id: 'S2' })); // 別的地方謄抄了
+    srv.set(sheet({ id: 'S2' })); // 別的地方謄寫了
     w.push({ kind: 'chars', text: '舊分頁' });
     w.push({ kind: 'mark', at: [0], tool: 'x' });
     await w.flush();

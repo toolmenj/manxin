@@ -13,6 +13,7 @@ import type {
   CollectionDTO,
   CounterDTO,
   EnvAddress,
+  EnvBox,
   EnvelopeKind,
   ErrorCode,
   FontDTO,
@@ -140,7 +141,7 @@ export async function request<T>(method: string, path: string, body?: Body): Pro
   }
   if (!res.ok) {
     const err = (data as { error?: { code?: ErrorCode; message?: string; details?: unknown } } | null)?.error;
-    throw new ApiError(res.status, err?.code ?? 'INTERNAL', err?.message ?? `伺服器回應 ${res.status}`, err?.details);
+    throw new ApiError(res.status, err?.code ?? 'INTERNAL', err?.message ?? `出了點問題 ${res.status}`, err?.details);
   }
   return data as T;
 }
@@ -279,7 +280,7 @@ export const api = {
   paperTemplates: () => get<{ templates: PaperTemplateDTO[] }>('/paper-templates'),
 
   /* 郵局 */
-  /** 把信拿到郵局櫃台（不用選地點、不用等；已經在櫃台就回目前的狀態） */
+  /** 把信拿到櫃台（不用選地點、不用等；已經在櫃台就回目前的狀態） */
   startTrip: (id: string) => post<{ trip: TripDTO; counter: CounterDTO }>(`/letters/${id}/trip`),
   getTrip: (id: string) => get<{ trip: TripDTO | null }>(`/letters/${id}/trip`),
   /** 換郵筒：綠色普通、紅色限時 */
@@ -293,6 +294,9 @@ export const api = {
   /** opId：同一個動作重送時帶一樣的，伺服器只算一次（網路斷掉自動重送一次） */
   envelopeText: (id: string, zone: 'from' | 'to', text: string, opId = newId()) =>
     retryNet(() => post<CounterDTO>(`/letters/${id}/counter/envelope-text`, { zone, text, opId })),
+  /** 信封上打字那一塊的位置與寬度（佔信封的百分比）。寄出前寫一筆，只認最後一筆 */
+  envelopeBox: (id: string, zone: 'from' | 'to', box: EnvBox, opId = newId()) =>
+    retryNet(() => post<CounterDTO>(`/letters/${id}/counter/envelope-text`, { zone, box, opId })),
   envelopeStroke: (id: string, zone: 'from' | 'to', stroke: Stroke, opId = newId()) =>
     retryNet(() => post<CounterDTO>(`/letters/${id}/counter/envelope-text`, { zone, stroke, opId })),
   insert: (id: string) => post<CounterDTO>(`/letters/${id}/counter/insert`),
@@ -348,6 +352,8 @@ export const api = {
   recvPryStamp: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/pry-stamp`),
   recvPryWax: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/pry-wax`),
   recvCollect: (token: string) => post<ReceiveDTO>(`/r/${enc(token)}/collect`),
+  /** 把信上別著的附件取下來收藏 */
+  recvPryAttachment: (token: string, attId: string) => post<ReceiveDTO>(`/r/${enc(token)}/pry-attachment`, { attId }),
 
   /* 開發用（正式環境不存在） */
   dev: {
