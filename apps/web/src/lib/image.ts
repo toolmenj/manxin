@@ -35,7 +35,7 @@ export function readImg(file: Blob, max = 1400): Promise<HTMLCanvasElement> {
 }
 
 export function toJpeg(c: HTMLCanvasElement, q = 0.85): Promise<Blob> {
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('圖片轉檔失敗'))), 'image/jpeg', q));
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('這張圖轉不了檔，換一張試試。'))), 'image/jpeg', q));
 }
 
 /** 影像校正：旋轉、微調角度、亮度、對比、裁邊、白紙化 */

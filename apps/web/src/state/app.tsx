@@ -5,6 +5,7 @@ import type { UserDTO } from '@manxin/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, isApiError } from '../api/client.ts';
 import { anim } from '../lib/motion.ts';
+import { TM } from '../newdesk/i18n.ts';
 import { loadPrefs, sanitizePrefs, savePrefs, type Prefs } from '../lib/prefs.ts';
 import type { Era } from '../lib/time.ts';
 
@@ -12,6 +13,8 @@ export interface ModalSpec {
   content: ReactNode;
   /** 點背景或按 Esc 能不能關（預設可以） */
   dismissable?: boolean;
+  /** 手繪版的視窗：固定大小、白底與鉛筆線各自對齊（填地址、確認地址…；內容用 WinFrame 包起來） */
+  win?: boolean;
   onClose?: () => void;
   /** 每次打開都不一樣，讓「落定」動畫重播 */
   id?: number;
@@ -217,7 +220,7 @@ export function AppProvider({ children, initialUser }: { children: ReactNode; in
   }, [syncTime]);
 
   const toast = useCallback((m: string) => {
-    setToastMsg(m);
+    setToastMsg(TM(m));
     if (toastT.current) clearTimeout(toastT.current);
     toastT.current = setTimeout(() => setToastMsg(null), 2800);
   }, []);

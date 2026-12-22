@@ -94,7 +94,14 @@
 :root[data-skin="slow"] .admin-table th{color:#555EAA;font-weight:700}
 :root[data-skin="slow"] .site-foot{color:var(--muted);opacity:1;font-size:14px}
 :root[data-skin="slow"] .site-foot a{color:#555EAA}
-:root[data-skin="slow"] #toast{background:#fff;color:#292F48;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;border-radius:0;box-shadow:var(--shadow);font:700 15px var(--display)}
+/* 提示條：白底跟著鉛筆線走。
+ * 以前是整塊純白矩形，比手繪鉛筆線大一圈，線外就露出白邊。現在白底用組員的「窗口垫底」、鉛筆線用「窗口」，
+ * 兩張用同一套九宮格拉伸（垫底圖比窗口圖小一圈：左右各 7.5、上下各 8.5 px，所以 slice／內縮都照 9/44 折算），邊緣對齊。 */
+:root[data-skin="slow"] #toast{background:none;color:#292F48;border:9px solid transparent;border-image:none;border-radius:0;box-shadow:var(--shadow);font:700 15px var(--display)}
+:root[data-skin="slow"] #toast::before,
+:root[data-skin="slow"] #toast::after{content:'';position:absolute;pointer-events:none;box-sizing:border-box}
+:root[data-skin="slow"] #toast::before{z-index:-1;inset:-7.261px -7.466px;border-style:solid;border-color:transparent;border-width:7.261px 7.466px;border-image:url('/newart/窗口垫底.png') 35.5 36.5 fill stretch}
+:root[data-skin="slow"] #toast::after{inset:-9px;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch}
 
 /* ---------- 各頁面裡原本做成實物樣子的東西 ---------- */
 /* 模擬時間：原本是綠色液晶 */
@@ -186,7 +193,15 @@
 :root[data-skin="slow"] .envf.ev-kraft{background:url('/newart/信封-牛.png') center/100% 100% no-repeat;box-shadow:none}
 /* 牛皮紙信封的背面組員沒畫：用同一個紙色加鉛筆邊 */
 :root[data-skin="slow"] .envb.ev-kraft{background:#80725D;box-shadow:inset 0 0 0 3px #3F3A33}
-:root[data-skin="slow"] :is(.envf,.envb).ev-wax{background:url('/newart/信封-透.png') center/100% 100% no-repeat,rgba(255,255,255,.78);box-shadow:none}
+:root[data-skin="slow"] .envb.ev-wax{background:url('/newart/信封-透.png') center/100% 100% no-repeat;box-shadow:none}
+/* 硫酸紙信封的正面：信封圖放在最上面一層（半透明），摺好的信在它底下透出來，字、火漆在它上面。
+   位置照她的圖：信 561,1124 1006×442；信封 535,1070 1073×554；火漆（壓好的）1017,1280 138×128 */
+:root[data-skin="slow"] .envf.ev-wax{background:none;box-shadow:none;isolation:isolate}
+:root[data-skin="slow"] .envf.ev-wax::before{content:'';position:absolute;inset:0;background:url('/newart/信封-透.png') center/100% 100% no-repeat;pointer-events:none}
+:root[data-skin="slow"] .envf.ev-wax .ev-fold{position:absolute;z-index:-1;left:2.423%;top:9.747%;width:93.756%;height:auto;max-width:none;pointer-events:none}
+:root[data-skin="slow"] .ev-waxseal{position:absolute;left:51.4%;top:49.5%;width:12.86%;aspect-ratio:138/128;transform:translate(-50%,-50%);background:url('/newart/火漆1.png') center/contain no-repeat;pointer-events:none;z-index:2}
+:root[data-skin="slow"] .ev-waxseal.pre{background-image:url('/newart/火漆0.png');width:11.28%;aspect-ratio:121/113}
+:root[data-skin="slow"] .envf.ev-wax :is(.ev-stamp,.ev-pm){display:none}
 :root[data-skin="slow"] .ev-kraft .ev-zip{display:none}
 :root[data-skin="slow"] .ev-stamp:has(.stp-art){width:11.8cqw}
 :root[data-skin="slow"] .stp-art{display:block;width:100%;height:auto;filter:none}
@@ -254,8 +269,26 @@
 :root[data-skin="slow"] .ct-head .hint{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
 .ct-side-wrap{display:contents}
 .ct-dlg-wrap{position:fixed;inset:0;z-index:46;display:grid;place-items:center;padding:16px;background:rgba(255,255,255,.72);backdrop-filter:blur(2px);animation:fadeIn .45s ease both}
-.ct-dlg{position:relative;width:min(420px,100%);max-height:88dvh;overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:16px;padding:16px 18px;background:url('/newart/窗口垫底.png') center/100% 100% no-repeat;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch}
-.ct-dlg::after{content:'';position:absolute;inset:0;background:url('/newart/窗口-折痕正片叠底.png') center/100% 100% no-repeat;mix-blend-mode:multiply;pointer-events:none}
+/* ---------- 跳在最上層的視窗（填地址、確認地址…）：全都同一個固定大小、同一套畫法 ----------
+ * 由下往上四層：白底「窗口垫底」→ 內容（太多就在視窗裡捲）→ 折痕（正片疊底）→ 鉛筆線「窗口」。
+ * 白底和鉛筆線各自用九宮格，邊緣對齊（同提示條），所以線外不會露出白邊。 */
+:root{--win-w:min(520px,94vw);--win-h:min(510px,92dvh)}
+:root :is(.ct-dlg,.mbox,.nd-lock).win{position:relative;isolation:isolate;box-sizing:border-box;display:block;width:var(--win-w);height:var(--win-h);max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
+.win-bg{position:absolute;inset:1.739px 1.534px;border:solid transparent;border-width:7.261px 7.466px;border-image:url('/newart/窗口垫底.png') 35.5 36.5 fill stretch;pointer-events:none;z-index:-1}
+.win-in{position:absolute;inset:9px;box-sizing:border-box;padding:18px 26px 22px;display:flex;flex-direction:column;gap:14px;overflow:auto;scrollbar-width:thin}
+.win-fold{position:absolute;inset:9px;background:url('/newart/窗口-折痕正片叠底.png') center/100% 100% no-repeat;mix-blend-mode:multiply;pointer-events:none}
+.win-line{position:absolute;inset:0;border:9px solid transparent;border-image:var(--nd-frame) 44 fill stretch;pointer-events:none}
+.nd-lock.win{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80}
+.nd-lock .win-in{justify-content:center;align-items:center;text-align:center}
+.win-title{margin:0;font:700 20px/1.4 var(--display);color:#292F48;padding-right:132px}
+.win-text{margin:0;font:400 16px/1.7 var(--display);color:#292F48}
+:root[data-skin="slow"] .win .calc{border:0;background:none;padding:0;font-size:16px}
+:root[data-skin="slow"] .win .calc ol{margin:0}
+:root[data-skin="slow"] .win .calc li{line-height:1.75;overflow-wrap:anywhere}
+.win .mfoot{margin-top:auto;justify-content:flex-end;flex-wrap:nowrap}
+.win .ct-dlg-body{flex:1;display:flex;flex-direction:column;gap:10px;width:100%}
+.win .ct-dlg-body .tgroup{flex:1;gap:8px}
+.win .ct-dlg-body #addrBtn{margin-top:auto}
 .ct-dlg .envform{grid-template-columns:1fr;width:100%}
 .ct-dlg-x{position:absolute;right:8px;top:8px;width:max(18px,calc(var(--nd-u) * 49));height:auto;aspect-ratio:49/47;padding:0;border:0;background:none;cursor:pointer;z-index:1}
 .ct-dlg-x img{display:block;width:100%;height:100%}
@@ -271,5 +304,70 @@
 :root[data-skin="slow"] .counter.ct-full{position:absolute;inset:0;overflow:auto;display:grid;grid-template-columns:auto;place-content:safe center;gap:0}
 :root[data-skin="slow"] .ct-full .ct-table{width:min(100vw,calc(100dvh * 2717 / 1698));padding:0;border:0;gap:0;background:none!important}
 :root[data-skin="slow"] .ct-full .ct-head{position:absolute!important;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%)}
+/* ============ 櫃台新流程：選信封 → 看信 → 裝進信封 → 填地址 → 投郵筒（Counter.tsx 的 step） ============ */
+/* 上面那句提示：跟書桌「選鍵盤或筆」那一句同樣的樣子，字級跟著桌面縮放（--nd-u＝1 個原始座標對幾個畫面像素） */
+:root[data-skin="slow"] .ct-stage .ct-guide{position:absolute;left:50%;top:calc(var(--nd-u) * 34);translate:-50% 0;z-index:30;margin:0;padding:calc(var(--nd-u) * 16) calc(var(--nd-u) * 44);border-radius:999px;background:rgba(255,255,255,.94);color:#555eaa;font-size:calc(var(--nd-u) * 46);letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 22px rgba(41,47,72,.16);pointer-events:none;animation:nd-hint-in 1.2s ease both}
+@media(prefers-reduced-motion:reduce){:root[data-skin="slow"] .ct-stage .ct-guide{animation:none}}
+/* 還沒選信封就按對鉤：提示條彈一下 */
+:root[data-skin="slow"] .ct-stage .ct-guide.ct-bump{animation:ct-bump .5s ease both}
+@keyframes ct-bump{0%{translate:-50% 0;scale:1}30%{translate:-50% -10px;scale:1.06}60%{translate:-50% 2px;scale:.98}100%{translate:-50% 0;scale:1}}
+/* 右下角的對鉤、叉：位置、大小照書桌上的對鉤（Counter.tsx 算好 left、top、寬、高）；叉的圖比較小，放在同樣大的框裡置中 */
+:root[data-skin="slow"] .ct-stage :is(.ct-ok,.ct-back){z-index:35}
+/* 回封面（左上角）要在攤開的信紙上面 */
+:root[data-skin="slow"] .ct-full .nd-page-home{z-index:36}
+/* 地址視窗裡游標在哪格看得出來（有閃爍的游標），不另外畫一個虛線框 */
+:root[data-skin="slow"] .ct-dlg :is(input,textarea):focus-visible{outline:none}
+/* 信封出現在桌上 */
+:root[data-skin="slow"] .ct-envwrap.ct-env-in{container-type:inline-size;animation:fadeIn .45s ease both}
+/* 看信：信紙照書桌全螢幕的樣子攤開，唯讀，翻到底有一顆「裝進信封」 */
+:root[data-skin="slow"] .ct-read{position:absolute;z-index:30}
+:root[data-skin="slow"] .ct-read-white{position:absolute;inset:1% 1.2% 0;background:#fff}
+:root[data-skin="slow"] .ct-read-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;max-width:none}
+:root[data-skin="slow"] .ct-read-content{position:absolute;inset:3%;overflow:hidden;clip-path:inset(0);z-index:1}
+:root[data-skin="slow"] .ct-read-doc{cursor:default}
+:root[data-skin="slow"] .ct-read-host{position:absolute;left:0;top:0}
+:root[data-skin="slow"] .ct-read-end{position:absolute;left:0;width:100%;display:flex;justify-content:center}
+/* 信封上寫字：寄件人小一點、收件人大一點 */
+:root[data-skin="slow"] .ez-from .ez-t{font-size:2.8cqw}
+:root[data-skin="slow"] .ez-to .ez-t{font-size:4cqw}
+/* 信封上沒輸入東西之前不放字：不顯示「寄件人／收件人」的提示（點信封就是填地址） */
+:root[data-skin="slow"] .ez-lbl{display:none}
+:root[data-skin="slow"] .ez.on{outline:none;background:none}
+/* 在信封上直接改字（像手機上點圖片上的文字框）：疊在那一塊上，字型字級跟信封上的字一樣 */
+:root[data-skin="slow"] textarea.ct-etext{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:1px 3px;border:0;outline:0!important;resize:none;background:transparent;color:#1E2A3A;font-weight:400;line-height:1.45;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:#6072bf;border-radius:0;box-shadow:none}
+:root[data-skin="slow"] textarea.ct-etext-from{font-size:2.8cqw}
+:root[data-skin="slow"] textarea.ct-etext-to{font-size:4cqw}
+/* 牛皮紙、硫酸紙：寄件人、收件人字級、行距完全一樣（兩種信封都一樣），文字一律靠左 */
+:root[data-skin="slow"] :is(.envf.ev-kraft,.envf.ev-wax) .ez .ez-t,:root[data-skin="slow"] .ct-envwrap:is(:has(.ev-kraft),:has(.ev-wax)) textarea.ct-etext{font-size:3cqw;line-height:1.6;text-align:left}
+/* 填寫視窗右上角：打字、手寫兩顆（組員畫的切換鍵：底＋鍵盤或筆）。選中或滑鼠停上去，記號變藍 */
+.ct-dlg-modes{position:absolute;right:22px;top:14px;display:flex;gap:6px;z-index:2}
+.ct-mode{position:relative;width:58px;aspect-ratio:227/235;padding:0;border:0;background:none;cursor:pointer}
+.ct-mode img{position:absolute;display:block;max-width:none;pointer-events:none}
+.ct-mode .ct-mode-base{inset:0;width:100%;height:100%}
+.ct-mode .ct-mode-blue{opacity:0}
+.ct-mode:hover .ct-mode-blue,.ct-mode[aria-pressed=true] .ct-mode-blue{opacity:1}
+.ct-mode:hover .ct-mode-black,.ct-mode[aria-pressed=true] .ct-mode-black{opacity:0}
+.ct-mode:focus-visible{outline:none}
+.ct-dlg .tgroup>.label{display:block;padding-right:132px;font:700 20px/1.4 var(--display);letter-spacing:.04em;color:#292F48}
+/* 明信片：問地址寫在這面還是另一面的氣泡（用她畫的氣泡與「語言-單行」選項圖）。氣泡掛在 #root 底下、不在 .nd 裡面，所以字型與按鈕重設要自己帶 */
+.ct-side-bubble{z-index:60;font-family:'Songti SC','Songti TC',SimSun,'Noto Serif TC','Yu Mincho',serif;font-weight:700;color:#292f48;line-height:1.5}
+.ct-side-bubble *,.ct-side-bubble *::before,.ct-side-bubble *::after{box-sizing:border-box}
+.ct-side-bubble button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;border-radius:0;box-shadow:none;min-height:0}
+.ct-side-bubble .nd-language-choice{width:150px;padding:7px 12px}
+.ct-side-bubble p{margin:2px 0 8px}
+/* 明信片：她畫的黑色描邊（明信片-中.png，已含分隔線、郵票框、三條地址線），疊法跟書桌一樣：白底內縮 1%＋描邊＋左半的字。另一面只留白底與描邊 */
+:root[data-skin="slow"] .envf.ev-card{background:none;box-shadow:none;overflow:visible}
+.cf-box{position:relative}
+.flipcard .sidef.cf-side{background:none;box-shadow:none}
+.cf-frame{position:absolute;inset:0;width:100%;height:100%;max-width:none;pointer-events:none}
+.cf-content{position:absolute;inset:0;overflow:hidden;clip-path:inset(0)}
+.cf-doc{position:absolute;left:0;top:0;width:1200px;height:756px;transform-origin:0 0;isolation:isolate}
+.cf-host{position:absolute;left:0;top:0}
+/* 明信片上的地址：收件人兩行、各寫在她畫的第一、第二條線上（行距 = 線距 7.09cqw）；寄件人寫在第三條線上 */
+:root[data-skin="slow"] .envf.ev-card .ez-to .ez-t,:root[data-skin="slow"] .ct-envwrap:has(.ev-card) textarea.ct-etext-to{line-height:7.09cqw}
+:root[data-skin="slow"] .envf.ev-card .ez-from .ez-t{white-space:nowrap;text-overflow:ellipsis}
+/* 明信片的「另一面」：跟信的那面同樣的外框，裡面空白（沒有信的字）；地址、郵票、郵戳照樣疊在上面 */
+.ev-blank .paper{background-image:none}
+.ev-blank :is(.type-layer,.pc-side,.ink-layer,.scan){display:none}
 /* 太窄放不下桌面圖的時候（直拿的手機）：照舊一項一項往下排，上面留位置給回封面 */
 @media (max-width:559px),(max-height:349px){:root[data-skin="slow"] .ct-full .ct-table{padding:64px 12px 28px}}

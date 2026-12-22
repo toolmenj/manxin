@@ -11,11 +11,11 @@ async function login(page: Page, email: string) {
   await page.goto('/login');
   await page.getByLabel('電子信箱').fill(email);
   await page.getByRole('button', { name: '寄登入信' }).click();
-  await expect(page.getByText('登入信寄到')).toBeVisible();
+  await expect(page.getByText('登入連結已寄到')).toBeVisible();
   const r = await (await page.request.get(`${API}/dev/outbox?to=${encodeURIComponent(email)}`)).json();
   const token = r.mails.find((m: { meta: { kind: string } }) => m.meta.kind === 'login').meta.token;
   await page.goto('/login?token=' + token);
-  await page.getByRole('button', { name: '登入如今也慢' }).click();
+  await page.locator('#loginConfirm').click();
   await page.waitForURL('**/desk');
 }
 
@@ -67,13 +67,13 @@ test('收下 → 檢舉並封鎖 → 管理員停權；帳號設定與隱私權�
   const rCtx = await browser.newContext();
   const rp = await rCtx.newPage();
   await rp.goto('/r/' + token);
-  await expect(rp.getByRole('button', { name: '收下這封信' })).toBeVisible();
+  await expect(rp.locator('#rvTake')).toBeVisible();
   expect((await (await rp.request.get(`${API}/r/${token}`)).json()).recv.entered).toBe(false);
-  await rp.getByRole('button', { name: '收下這封信' }).click();
-  await expect(rp.getByRole('button', { name: '翻到背面' })).toBeVisible();
+  await rp.locator('#rvTake').click();
+  await expect(rp.locator('#rvFlip')).toBeVisible();
 
-  /* 「翻到背面」按鈕要看得清楚（文字與底色對比 ≥ 4.5，WCAG AA）。年代風格不能切換了，只驗現在這一種 */
-  const ratio = await rp.getByRole('button', { name: '翻到背面' }).evaluate((el) => {
+  /* 「翻面」按鈕要看得清楚（文字與底色對比 ≥ 4.5，WCAG AA）。年代風格不能切換了，只驗現在這一種 */
+  const ratio = await rp.locator('#rvFlip').evaluate((el) => {
     const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
     const lum = ([r, g, b]: number[]) => {
       const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -93,8 +93,8 @@ test('收下 → 檢舉並封鎖 → 管理員停權；帳號設定與隱私權�
   await rp.locator('#rvReport').click();
   await rp.locator('.rv-report select').selectOption('harass');
   await rp.locator('.rv-report textarea').fill('端到端測試的檢舉');
-  await rp.getByRole('button', { name: '送出檢舉' }).click();
-  await expect(rp.locator('#toast')).toContainText('收到你的檢舉');
+  await rp.locator('.rv-report .btn.primary').click();
+  await expect(rp.locator('#toast')).toContainText('已送出檢舉');
 
   /* 管理員：頁首有「管理」，看得到檢舉（看不到信的內容），停權 */
   const aCtx = await browser.newContext();
@@ -114,7 +114,7 @@ test('收下 → 檢舉並封鎖 → 管理員停權；帳號設定與隱私權�
 
   /* 一般使用者看不到管理頁 */
   await sp.goto('/admin');
-  await expect(sp.getByText('這裡什麼都沒有')).toBeVisible();
+  await expect(sp.getByText('這裡沒有內容')).toBeVisible();
   await expect(sp.locator('nav.tabs button[data-view="admin"]')).toHaveCount(0);
 
   /* 收件人登入：帳號設定裡看得到封鎖名單 */

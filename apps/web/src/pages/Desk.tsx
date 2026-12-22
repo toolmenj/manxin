@@ -425,7 +425,7 @@ export function DeskPage() {
     const off1 = guardWritingArea(pw, nag);
     const copy = (e: Event) => {
       e.preventDefault();
-      nag('複製已停用。');
+      nag('不能複製。');
     };
     stage?.addEventListener('copy', copy);
     stage?.addEventListener('cut', copy);
@@ -787,7 +787,7 @@ export function DeskPage() {
       attach(back);
       setUnsent((x) => x.filter((y) => y.id !== u.id));
       void app.refreshCounts();
-      toast('信拿出來放回書桌上了。');
+      toast('信放回書桌了。');
     } catch (e) {
       toast((e as Error).message);
     }
@@ -811,7 +811,7 @@ export function DeskPage() {
                 closeModal();
                 setLetter(nl);
                 void app.refreshCounts();
-                toast('收進抽屜了。');
+                toast('已收進抽屜。');
               }, RM ? 0 : 1450);
               return true;
             } catch (e) {

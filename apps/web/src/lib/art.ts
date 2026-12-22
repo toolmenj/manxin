@@ -2,12 +2,15 @@
  * 信封、郵票、郵戳、櫃台小物的畫法（移植自原型 stampArt／pmArt／postmark／envFrontHTML／envBackHTML…）。
  * 回傳 HTML 字串（內容都經過 esc），由元件 innerHTML 掛上去，跟原型一模一樣。
  */
-import type { EnvelopeKind, EnvelopeText, Pos, PostmarkId, ReturnPostmark, StampId, Stroke } from '@manxin/shared';
-import { fontCSS, PENS } from './paper.ts';
-import { roc } from './time.ts';
+import type { EnvelopeKind, EnvelopeText, Pos, PostmarkId, ReturnPostmark, SheetDTO, StampId, Stroke } from '@manxin/shared';
+import { fontCSS, mountSheet, PENS, type ViewSheet } from './paper.ts';
+import { ymd, ymd8 } from './time.ts';
 import { $, $$, esc, rng, uid } from './util.ts';
 import type { Era } from './time.ts';
+import type { CardSide } from '../api/client.ts';
 import { A } from '../newdesk/art.ts';
+import { DEFAULT_COLOR } from '../newdesk/draft.ts';
+import { mountReadonly } from '../newdesk/ndPaper.ts';
 
 /** 現在的畫面是不是組員手繪的那一套（main.tsx 設定）；單元測試裡沒有設，走原本的畫法 */
 export const slowSkin = (): boolean => typeof document !== 'undefined' && document.documentElement.dataset.skin === 'slow';
@@ -17,9 +20,10 @@ export const ENVS: Record<EnvelopeKind, { label: string; sub: string; w: number;
   kraft: { label: '牛皮紙信封', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 1.99 },
   chinese: { label: '中式直式信封', sub: '膠貼・紅框', w: 0.45, h: 0.86, cl: 'glue', ar: 0.52 },
   // 畫面上的長寬比照組員畫的半透明信封（1073 × 554）；裝不裝得下仍照 w、h 算
-  wax: { label: '半透明信封', sub: '火漆蠟封', w: 0.75, h: 0.55, cl: 'wax', ar: 1.94 },
+  wax: { label: '硫酸紙信封', sub: '蠟封口', w: 0.75, h: 0.55, cl: 'wax', ar: 1.94 },
   custom: { label: '自己上傳', sub: '膠貼封口', w: 1.05, h: 0.52, cl: 'glue', ar: 2.02 },
-  card: { label: '明信片', sub: '不用信封', w: 9, h: 9, cl: 'none', ar: 1.5 },
+  // 明信片的長寬比照她畫的 明信片-中.png（1368×862）
+  card: { label: '明信片', sub: '不用信封', w: 9, h: 9, cl: 'none', ar: 1368 / 862 },
 };
 export const STAMPS: Record<StampId, string> = { plum: '梅花', junk: '帆船', bird: '藍鵲', tear: '淚滴', s5: '五分', s6: '六分', s2: '二分', s10: '十分', s7: '七分' };
 /** 組員手繪的郵票與信封：櫃台上可以挑的就是這些；舊的畫法只留給以前寄出的信 */
@@ -41,6 +45,69 @@ export interface ViewPkg {
   pmAt: number | null;
   etxt: { from: EnvelopeText; to: EnvelopeText };
   efont?: string;
+  /** 明信片的地址寫在哪一面（back＝另一面，空白）；舊資料、還沒選＝null，照信的這一面 */
+  cardSide?: CardSide | null;
+  /** 櫃台：信已經放進信封了、火漆已經壓好了（硫酸紙信封半透明，裝了信看得到摺好的信；火漆壓在信封中央）。其他畫面不給＝不畫 */
+  inserted?: boolean;
+  sealed?: boolean;
+}
+
+/** 取出資料裡的 cardSide（計數器、收信資料都可能帶；後端沒有這個欄位＝null）。不直接讀 .cardSide，是為了前端單獨套用時不依賴 @manxin/shared 的型別 */
+export function sideOf(x: unknown): CardSide | null {
+  const s = (x as { cardSide?: unknown } | null | undefined)?.cardSide;
+  return s === 'front' || s === 'back' ? s : null;
+}
+
+/**
+ * 明信片的卡片面：地址寫在信的這一面就照原樣（信的字、格線、貼郵票處）；寫在「另一面」就是同樣外框、裡面空白。
+ * blank 的內容用 .ev-blank 蓋掉（styles/skin-slow.css），外框與大小跟信的那面一模一樣。
+ */
+export function mountCardFace(card: HTMLElement, sheet: ViewSheet, width: number, blank: boolean): void {
+  card.classList.toggle('ev-blank', blank);
+  if (slowSkin()) {
+    mountCardArt(card, sheet, width, blank);
+    return;
+  }
+  mountSheet(card, blank ? { ...sheet, chars: [], strokes: [], cursor: null, bg: null, scan: null } : sheet, width, {});
+}
+
+/** 明信片的信紙佔卡片寬的比例：整張卡片都能寫，信紙（寬 1200、高 756）剛好鋪滿卡片（跟書桌的 CARD_DOC 同一個數字） */
+const CARD_DOC = 1;
+
+/**
+ * 手繪版的明信片：跟書桌一模一樣的疊法——白底（內縮 1%）＋她畫的黑色描邊 明信片-中.png ＋ 整張卡片上的字與筆畫。
+ * 另一面（blank）只留白底與描邊，裡面空白，不放字。描邊圖本身就有分隔線、郵票框、三條地址線，不再另外畫。
+ */
+export function mountCardArt(card: HTMLElement, sheet: ViewSheet, width: number, blank: boolean): void {
+  const frame = document.createElement('img');
+  frame.className = 'cf-frame';
+  frame.src = A('明信片-中');
+  frame.alt = '';
+  frame.draggable = false;
+  const kids: HTMLElement[] = [frame];
+  if (!blank) {
+    const content = document.createElement('div');
+    content.className = 'cf-content';
+    const doc = document.createElement('div');
+    doc.className = 'cf-doc';
+    doc.style.transform = `scale(${(width * CARD_DOC) / 1200})`;
+    if (sheet.bg) {
+      const bg = document.createElement('img');
+      bg.className = 'nd-postcard-custom';
+      bg.src = sheet.bg;
+      bg.alt = '';
+      bg.draggable = false;
+      doc.append(bg);
+    }
+    const host = document.createElement('div');
+    host.className = 'cf-host';
+    // 書桌的唯讀畫法吃後端的信紙資料；畫面用的信紙（ViewSheet）要用到的欄位都一樣
+    mountReadonly(host, sheet as unknown as SheetDTO, DEFAULT_COLOR);
+    doc.append(host);
+    content.append(doc);
+    kids.push(content);
+  }
+  card.replaceChildren(...kids);
 }
 
 export function stampArt(id: StampId | string, src?: string | null): string {
@@ -72,12 +139,13 @@ export function pmArt(id: PostmarkId | string, src: string | null | undefined, o
   if (src) return `<img class="pmi" src="${esc(src)}" alt="">`;
   const C = 'rgba(30,30,48,.72)',
     tx = esc(String(office || '').slice(0, 8));
-  // 組員畫的圓戳：直徑上蓋一行當天的日期（照專案規則用民國紀年）
+  // 組員畫的圓戳（SLOW STILL，圓心是空的）：直徑上蓋一行打印體的八位阿拉伯數字當日日期（公曆 YYYYMMDD）。
+  // 圖 129 × 128，內圈直徑約 78，所以字寬收在 70 左右（textLength 讓八個數字等寬排滿）
   if (id === 'date' && slowSkin())
-    return `<svg viewBox="0 0 129 128" class="pmi pmi-art" aria-hidden="true"><image href="${A('邮戳')}" width="129" height="128"/><text x="64.5" y="69" text-anchor="middle" font-size="15" fill="${C}" font-family="IBM Plex Mono, monospace" font-weight="600">${roc(t)}</text></svg>`;
+    return `<svg viewBox="0 0 129 128" class="pmi pmi-art" aria-hidden="true"><image href="${A('邮戳')}" width="129" height="128"/><text x="64.5" y="68.5" text-anchor="middle" dominant-baseline="middle" font-size="13" textLength="68" lengthAdjust="spacing" fill="${C}" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600">${ymd8(t)}</text></svg>`;
   if (id === 'wave')
-    return `<svg viewBox="0 0 200 80" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6">${[18, 30, 42, 54, 66].map((y) => `<path d="M80 ${y} q15 -8 30 0 t30 0 t30 0 t30 0"/>`).join('')}<circle cx="38" cy="40" r="32"/></g><text x="38" y="36" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="38" y="52" text-anchor="middle" font-size="10" fill="${C}" font-family="IBM Plex Mono">${roc(t)}</text></svg>`;
-  return `<svg viewBox="0 0 90 90" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6"><circle cx="45" cy="45" r="40"/><circle cx="45" cy="45" r="27"/><line x1="18" y1="38" x2="72" y2="38"/><line x1="18" y1="54" x2="72" y2="54"/></g><text x="45" y="20" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="45" y="50" text-anchor="middle" font-size="11" fill="${C}" font-family="IBM Plex Mono">${roc(t)}</text><text x="45" y="78" text-anchor="middle" font-size="9" fill="${C}" font-family="Noto Sans TC">如今也慢</text></svg>`;
+    return `<svg viewBox="0 0 200 80" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6">${[18, 30, 42, 54, 66].map((y) => `<path d="M80 ${y} q15 -8 30 0 t30 0 t30 0 t30 0"/>`).join('')}<circle cx="38" cy="40" r="32"/></g><text x="38" y="36" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="38" y="52" text-anchor="middle" font-size="10" fill="${C}" font-family="IBM Plex Mono">${ymd(t)}</text></svg>`;
+  return `<svg viewBox="0 0 90 90" class="pmi" aria-hidden="true"><g fill="none" stroke="${C}" stroke-width="2.6"><circle cx="45" cy="45" r="40"/><circle cx="45" cy="45" r="27"/><line x1="18" y1="38" x2="72" y2="38"/><line x1="18" y1="54" x2="72" y2="54"/></g><text x="45" y="20" text-anchor="middle" font-size="10" fill="${C}" font-family="Noto Sans TC" font-weight="700">${tx}</text><text x="45" y="50" text-anchor="middle" font-size="11" fill="${C}" font-family="IBM Plex Mono">${ymd(t)}</text><text x="45" y="78" text-anchor="middle" font-size="9" fill="${C}" font-family="Noto Sans TC">如今也慢</text></svg>`;
 }
 
 /** 退件郵戳：形狀、墨色、日期都由後端依目的地決定（ReturnPostmark），這裡只畫 */
@@ -115,11 +183,24 @@ export function rubberSVG(): string {
 }
 
 const ZONES: Record<'h' | 'chinese' | 'card', Record<'from' | 'to', [number, number, number, number]>> = {
-  h: { from: [5, 8, 44, 28], to: [28, 48, 64, 42] },
+  // 一般橫式信封的位置：寄件人在左上、小一點；收件人在中間偏右、大一點；郵票在右上角（不照圖上隨手畫的紅線）
+  h: { from: [5, 8, 46, 28], to: [33, 46, 60, 44] },
   chinese: { from: [7, 46, 16, 48], to: [37, 14, 26, 68] },
-  card: { from: [56, 82, 40, 13], to: [56, 30, 40, 46] },
+  // 明信片：照她畫的三條地址線（右半、由上往下 63.6%、74.8%、86.1%）：收件人的名字與地址寫在上面兩條、寄件人寫在第三條；郵票照郵票框
+  card: { from: [48.2, 79, 46.1, 9.5], to: [48.2, 53.8, 46.1, 19.6] },
 };
-const zonesOf = (env: EnvelopeKind) => (env === 'chinese' ? ZONES.chinese : env === 'card' ? ZONES.card : ZONES.h);
+/**
+ * 手繪版的信封（她畫的牛皮紙、硫酸紙）：寄件人在左上角；兩種信封的寄件人、收件人字級與行距一樣、一律靠左。位置分開排：
+ * - 牛皮紙：右上角有郵票框。收件人在左下，左邊留的邊跟寄件人一樣寬（左邊 13%；上邊 21%、下邊至少 21%，離她畫的外框遠一點）；不管紙上那條紅線。
+ * - 硫酸紙：整張空白，火漆壓在正中央，收件人放在右下角（右邊留 14%、下邊至少 21%）。
+ */
+const ART_ZONES: Record<'kraft' | 'wax', Record<'from' | 'to', [number, number, number, number]>> = {
+  kraft: { from: [13, 23, 46, 26], to: [13, 52, 64, 27] },
+  wax: { from: [13, 25, 30, 37], to: [60, 40, 26, 36] },
+};
+const zonesOf = (env: EnvelopeKind) => (env === 'chinese' ? ZONES.chinese : env === 'card' ? ZONES.card : (env === 'kraft' || env === 'wax') && slowSkin() ? ART_ZONES[env] : ZONES.h);
+/** 信封上「寄件人／收件人」那一塊的位置（佔信封的百分比：左、上、寬、高） */
+export const zoneBox = (env: EnvelopeKind, k: 'from' | 'to'): [number, number, number, number] => zonesOf(env)[k];
 
 export interface FrontOpts {
   live?: boolean;
@@ -149,7 +230,10 @@ export function envFrontHTML(pk: ViewPkg, o: FrontOpts = {}): string {
     ? `<div class="ev-pm" style="left:${pk.pmPos.x * 100}%;top:${pk.pmPos.y * 100}%;transform:translate(-50%,-50%) rotate(${pk.pmPos.r}deg)">${pmArt(pk.pm, pk.pmSrc, o.office || '', pk.pmAt || o.t || Date.now())}</div>`
     : '';
   const skin = pk.env === 'custom' && pk.skin ? `background-image:url(${esc(pk.skin)})` : '';
-  return `<div class="envf ev-${pk.env}" style="aspect-ratio:${E.ar};${skin}">${pk.env === 'card' ? '<div class="ev-card"></div>' : ''}${deco}${zone('from')}${zone('to')}${st}${pm}</div>`;
+  // 硫酸紙信封：摺好的信在半透明的信封底下（照她畫的位置），火漆壓在信封中央；不貼郵票、不蓋郵戳
+  const fold = pk.env === 'wax' && pk.inserted ? `<img class="ev-fold" src="${A('已折叠信纸')}" alt="" draggable="false">` : '';
+  const seal = pk.env === 'wax' && pk.sealed ? '<span class="ev-waxseal"></span>' : '';
+  return `<div class="envf ev-${pk.env}" style="aspect-ratio:${E.ar};${skin}">${pk.env === 'card' ? '<div class="ev-card"></div>' : ''}${fold}${deco}${zone('from')}${zone('to')}${seal}${st}${pm}</div>`;
 }
 
 export interface BackOpts {
@@ -196,6 +280,8 @@ export function paintZones(root: ParentNode | null, pk: Pick<ViewPkg, 'etxt'>): 
   $$<HTMLElement>('.ez', root).forEach((z) => {
     const d = pk.etxt[z.dataset.z as 'from' | 'to'];
     if (!d) return;
+    // 有字（打的或手寫的）就不再顯示「收件人／寄件人」的淡灰提示
+    z.toggleAttribute('data-has', d.c.length > 0 || d.s.length > 0);
     const t = $('.ez-t', z);
     if (t) t.textContent = d.c.join('');
     const cv = $<HTMLCanvasElement>('.ez-c', z),

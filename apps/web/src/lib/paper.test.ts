@@ -1,4 +1,5 @@
 /** 自訂字型（D-027）的載入與信紙範本的網址 */
+import { handArea, paperGrid } from '@manxin/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sheetOf } from '../test/fakeApi.tsx';
 import { buildPaper, cellFromPoint, customFamily, fontCSS, fontLoaded, FONTS, inHandArea, loadFont, registerFont, renderType, viewSheet } from './paper.ts';
@@ -158,15 +159,18 @@ describe('格位排版（移動過打字頭的信紙）', () => {
     expect(cellFromPoint(tl, sh, 54 + 18.24 * 3 + 2, 48 + 21.9 * 4 + 2)).toEqual([4, 6]);
     // 點到紙外：夾回紙內
     expect(cellFromPoint(tl, sh, 0, 0)).toEqual([0, 0]);
-    expect(cellFromPoint(tl, sh, 2000, 5000)).toEqual([29, 52]);
+    expect(cellFromPoint(tl, sh, 2000, 5000)).toEqual([29, paperGrid(sh).units - 2]);
   });
 
-  it('cellFromPoint：明信片右半邊是地址與郵票，回傳 blocked', () => {
+  it('cellFromPoint：明信片整張都能寫，右半邊也點得到格子（不再回傳 blocked）', () => {
     const { tl, sh } = mount('postcard');
     expect(cellFromPoint(tl, sh, 30 + 10, 40)).toEqual([0, 0]);
-    expect(cellFromPoint(tl, sh, 30 + 0.6 * 600, 40)).toBe('blocked');
-    // 正文區和分隔線之間的空隙：夾到最後一格
-    expect(cellFromPoint(tl, sh, 30 + 0.49 * 600, 40)).toEqual([0, 34]);
+    const right = cellFromPoint(tl, sh, 30 + 0.6 * 600, 40);
+    expect(right).not.toBe('blocked');
+    // 右半邊的格子比左半邊的大
+    expect((right as [number, number])[1]).toBeGreaterThan(paperGrid(sh).units / 2);
+    // 點到紙外：夾到最後一格
+    expect(cellFromPoint(tl, sh, 30 + 5000, 40)).toEqual([0, paperGrid(sh).units - 2]);
   });
 
   it('cellFromPoint：八行箋直書，行由右往左數', () => {
@@ -176,9 +180,10 @@ describe('格位排版（移動過打字頭的信紙）', () => {
     expect(cellFromPoint(tl, sh, right - (111.625 / 1698) * 600 * 2 - 5, 48 + 5)).toEqual([2, 0]);
   });
 
-  it('inHandArea：明信片右半邊不能手寫正文，信紙整張可以', () => {
-    expect(inHandArea({ kind: 'postcard', style: 'lined' }, 0.3, 0.3)).toBe(true);
-    expect(inHandArea({ kind: 'postcard', style: 'lined' }, 0.7, 0.3)).toBe(false);
+  it('inHandArea：信紙整張可以手寫；明信片的範圍就是 engine 的 handArea', () => {
+    const pc = { kind: 'postcard', style: 'lined' } as const;
+    expect(inHandArea(pc, 0.3, 0.3)).toBe(true);
+    expect(inHandArea(pc, 0.7, 0.3)).toBe(handArea(pc).x1 >= 0.7);
     expect(inHandArea({ kind: 'letter', style: 'lined' }, 0.9, 1.2)).toBe(true);
   });
 });

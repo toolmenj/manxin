@@ -148,11 +148,13 @@ describe('可寫區域', () => {
     expect(canMoveTo(c, POSTCARD, [0, g.units])).toBe('MOVE_OUT_OF_AREA');
   });
 
-  it('明信片：手寫筆畫不能畫在右半邊（地址與郵票）', () => {
+  it('明信片：手寫筆畫整張都能畫，畫出卡片外不行', () => {
     const ok: SheetOp = { kind: 'stroke', stroke: { pen: 'ball', color: '#000000', pts: [[0.1, 0.1, 0.5], [0.5, 0.2, 0.5]] } };
     const right: SheetOp = { kind: 'stroke', stroke: { pen: 'ball', color: '#000000', pts: [[0.4, 0.1, 0.5], [0.8, 0.2, 0.5]] } };
     expect(checkOp(emptyContent(), 'hand', ok, POSTCARD)).toBeNull();
-    expect(checkOp(emptyContent(), 'hand', right, POSTCARD)).toBe('STROKE_OUT_OF_AREA');
+    expect(checkOp(emptyContent(), 'hand', right, POSTCARD)).toBeNull();
+    const out: SheetOp = { kind: 'stroke', stroke: { pen: 'ball', color: '#000000', pts: [[0.4, 0.1, 0.5], [0.8, 0.9, 0.5]] } };
+    expect(checkOp(emptyContent(), 'hand', out, POSTCARD)).toBe('STROKE_OUT_OF_AREA');
     // 信紙整張都能寫
     expect(checkOp(emptyContent(), 'hand', right, LINED)).toBeNull();
   });

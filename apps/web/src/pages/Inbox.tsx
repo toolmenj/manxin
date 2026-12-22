@@ -6,6 +6,7 @@
 import type { InboxItemDTO } from '@manxin/shared';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { T, TT } from '../newdesk/i18n.ts';
 import { api } from '../api/client.ts';
 import { Empty } from '../components/common.tsx';
 import { knownTokens } from '../lib/prefs.ts';
@@ -70,14 +71,14 @@ function Row({ x, pressed, onClick }: { x: Item; pressed: boolean; onClick: () =
   return (
     <button type="button" className="ship" data-rv={x.no} aria-pressed={pressed} onClick={onClick}>
       <span className="row">
-        <b>【如今也慢】{x.fromName || '有人'}給你寄了一封{x.postcard ? '明信片' : '信'}</b>
+        <b>{TT('{x}寄來的{y}', { x: x.fromName || T('有人'), y: T(x.postcard ? '明信片' : '信') })}</b>
       </span>
       <span className="row">
-        <span>{x.mine ? '寄到你的信箱' : '這個瀏覽器開過的連結'}</span>
-        <span className={'chip ' + (x.opened ? 'ok' : 'warn')}>{x.opened ? '已開信' : '還沒開'}</span>
+        <span>{x.mine ? T('寄到你的信箱') : T('這個瀏覽器開過的連結')}</span>
+        <span className={'chip ' + (x.opened ? 'ok' : 'warn')}>{x.opened ? T('已打開') : T('未打開')}</span>
       </span>
       <span className="row">
-        <span>{fmt(x.sentAt, { time: false })} 寄出</span>
+        <span>{TT('{x} 寄出', { x: fmt(x.sentAt, { time: false }) })}</span>
       </span>
     </button>
   );
@@ -89,7 +90,7 @@ export function InboxList({ current }: { current?: string }) {
   if (!items || !items.length) return <div className="col" />;
   return (
     <div className="col">
-      <span className="label">你的信箱</span>
+      <span className="label">{T('你的信箱')}</span>
       <div className="ships">
         {items.map((x) => (
           <Row key={x.token} x={x} pressed={x.token === current} onClick={() => nav('/r/' + x.token)} />
@@ -104,13 +105,13 @@ export function InboxPage() {
   const nav = useNavigate();
   const items = useInbox();
   const [sel, setSel] = useState<string | null>(null);
-  if (!items) return <p className="hint">打開信箱…</p>;
+  if (!items) return <p className="hint">{T('打開信箱…')}</p>;
   if (!items.length)
     return (
-      <Empty title="信箱裡還沒有信">
+      <Empty title={T('還沒有來信')}>
         <p>
-          寄給 {app.user?.email ?? '你'} 的信送到以後，會出現在這裡，也會寄一封通知到你的電子信箱。
-          {app.devOffset !== null && ' 開發時可以用右上角的「快轉」讓時間往前走。'}
+          {TT('寄給 {x} 的信送到後會顯示在這裡，也會寄通知給你。', { x: app.user?.email ?? T('你') })}
+          {app.devOffset !== null && T(' 開發時可以用右上角的「快轉」讓時間往前走。')}
         </p>
       </Empty>
     );
@@ -118,7 +119,7 @@ export function InboxPage() {
   return (
     <div className="track-grid">
       <div className="col">
-        <span className="label">你的信箱</span>
+        <span className="label">{T('你的信箱')}</span>
         <div className="ships">
           {items.map((x) => (
             <Row key={x.token} x={x} pressed={x.token === s.token} onClick={() => setSel(x.token)} />
@@ -127,15 +128,14 @@ export function InboxPage() {
       </div>
       <div className="detail" id="rvDetail">
         <div className="mailbody panel">
-          <h3>有人給你寄了一封{s.postcard ? '明信片' : '信'}</h3>
+          <h3>{TT('你有一封{x}', { x: T(s.postcard ? '明信片' : '信') })}</h3>
           <p>
-            {s.fromName || '有個人'}寫了一封{s.postcard ? '明信片' : '信'}給你，{fmt(s.sentAt, { time: false })}
-            {s.office ? `從${s.office}` : ''}寄出，現在送到了。
+            {TT('{x}寄來的{y}，{z}{w}寄出，現在送到了。', { x: s.fromName || T('有個人'), y: T(s.postcard ? '明信片' : '信'), z: fmt(s.sentAt, { time: false }), w: s.office ? TT('從{x}', { x: T(s.office) }) : '' })}
           </p>
-          <p>信不會自己打開。點下面的按鈕，親手拆開它。</p>
+          <p>{T('信要自己拆。點下面的按鈕。')}</p>
           <div>
             <button type="button" className="btn primary" id="rvEnter" onClick={() => nav('/r/' + s.token)}>
-              打開連結
+              {T('去拆信')}
             </button>
           </div>
         </div>

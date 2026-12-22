@@ -9,14 +9,16 @@ import { useNavigate, useParams } from 'react-router';
 import { api, isApiError, type ReportReason, recvAttachmentUrl } from '../api/client.ts';
 import { Empty, SheetThumb } from '../components/common.tsx';
 import { FlipCard } from '../components/DeskModals.tsx';
-import { ENVS, envBackHTML, envFrontHTML, paintZones, slowSkin, type ViewPkg } from '../lib/art.ts';
+import { ENVS, envBackHTML, envFrontHTML, mountCardFace, paintZones, sideOf, slowSkin, type ViewPkg } from '../lib/art.ts';
 import { anim, INOUT, RM } from '../lib/motion.ts';
 import { loadFont, mountSheet, viewSheet, type ViewSheet } from '../lib/paper.ts';
 import { arriveLetter, openMouth } from '../lib/scenes.ts';
 import { rememberToken } from '../lib/prefs.ts';
 import { $, hash, spaced } from '../lib/util.ts';
+import { M, SCENE_H, SCENE_W, useViewport } from '../newdesk/art.ts';
 import { useApp } from '../state/app.tsx';
 import { InboxList } from './Inbox.tsx';
+import { T, TT } from '../newdesk/i18n.ts';
 
 export function recvPkg(dto: ReceiveDTO, token: string): ViewPkg {
   const p = dto.pkg;
@@ -34,9 +36,12 @@ export function recvPkg(dto: ReceiveDTO, token: string): ViewPkg {
     etxt: p.etxt,
     // D-028：信封上的字跟信紙同一個字型；自訂字型用開信連結載入（舊資料沒有 efont 就用文楷）
     efont: loadFont(p.efont || 'kai', p.efontUrl),
+    cardSide: sideOf(p),
   };
 }
 
+/** 她的信紙圖（横纸／格纸／竖纸-正）原尺寸 1698 × 2264 的寬高比 */
+const PAPER_AR = 1698 / 2264;
 export const recvSheet = (dto: ReceiveDTO, token: string): ViewSheet | null => (dto.letter ? viewSheet(dto.letter.sheet, (id) => recvAttachmentUrl(token, id)) : null);
 
 /** 從信封拿出來的信。手繪版疊上組員畫的折痕底圖當裝飾（直的信紙、橫的信紙各一張） */
@@ -57,8 +62,13 @@ export function ReceivePage() {
   );
 }
 
-function ReceiveView({ token }: { token: string }) {
+/**
+ * 收信的畫面。scene＝手繪版（newdesk/Receive.tsx 把它放進鋪滿整個畫面的場景裡）：
+ * 信封、信紙的大小跟著畫面縮放（以 2717 × 1698 的原始畫面為準），不靠捲動、也沒有舊頁首。
+ */
+export function ReceiveView({ token, scene = false }: { token: string; scene?: boolean }) {
   const app = useApp();
+  const vp = useViewport();
   const nav = useNavigate();
   const { toast, prefs, openModal } = app;
   const [dto, setDto] = useState<ReceiveDTO | null>(null);
@@ -73,8 +83,8 @@ function ReceiveView({ token }: { token: string }) {
 
   const fail = useCallback(
     (e: unknown) => {
-      if (isApiError(e, 'INVALID_TOKEN')) setErr({ code: 'INVALID_TOKEN', msg: '這個開信連結不存在或已失效（寄件人可能改了收件信箱）。' });
-      else if (isApiError(e, 'GONE')) setErr({ code: 'GONE', msg: '這封信已經退回寄件人了。' });
+      if (isApiError(e, 'INVALID_TOKEN')) setErr({ code: 'INVALID_TOKEN', msg: T('連結失效了，寄件人可能改了收件信箱。') });
+      else if (isApiError(e, 'GONE')) setErr({ code: 'GONE', msg: T('信已退回寄件人。') });
       else toast((e as Error).message);
     },
     [toast],
@@ -101,7 +111,7 @@ function ReceiveView({ token }: { token: string }) {
 
   useLayoutEffect(() => {
     const host = wrapRef.current?.closest('.detail') as HTMLElement | null;
-    if (!host) return;
+    if (!host || scene) return;
     const ro = new ResizeObserver(() => setAvail((host.clientWidth || 620) - 44));
     ro.observe(host);
     setAvail((host.clientWidth || 620) - 44);
@@ -113,7 +123,20 @@ function ReceiveView({ token }: { token: string }) {
   const pc = pk?.env === 'card';
   const r = dto?.recv;
   const sheet = dto ? recvSheet(dto, token) : null;
-  const W = Math.min(pc ? 460 : E.ar < 1 ? 210 : 440, avail);
+  // 手繪版：每樣東西照 assets.json 的原始座標放（2717 × 1698 的畫面等比縮放，u＝一個原始像素有幾個螢幕像素）。
+  //   信封：半透明信封＝信封-透，牛皮紙＝信封-牛，正反面同一個位置；信紙：高度跟「收信折痕」的框一樣，寬度照她紙圖的原比例（3:4，圖與字都不拉伸）；
+  //   明信片組員沒畫收信位置，放正中間，大小用書桌上的明信片（明信片-中）；art 模式只有牛皮紙、半透明信封兩種，其他種類（只有舊皮膚才有）一律當牛皮紙放。
+  const u = Math.min(vp.w / SCENE_W, vp.h / SCENE_H);
+  const envBox = pc ? { x: (SCENE_W - M['明信片-中']!.w) / 2, y: (SCENE_H - M['明信片-中']!.w / E.ar) / 2, w: M['明信片-中']!.w } : pk?.env === 'wax' ? M['信封-透']! : M['信封-牛']!;
+  const paperBox = M['收信折痕正片叠底']!;
+  // 【隨手做的，不算數】直的畫面（手機）：不用原始座標，改用畫面寬度、一欄往下排（receive.css 末段的 media 與這裡的 tall 是一組）。
+  // 組員只要網頁版全螢幕；先放著不刪，之後要刪就把 tall 全部拿掉。
+  const tall = scene && vp.w / vp.h <= 1.1;
+  const W = tall ? Math.round(vp.w * 0.9) : scene ? Math.round(envBox.w * u) : Math.min(pc ? 460 : E.ar < 1 ? 210 : 440, avail);
+  // 信紙：高度對齊「收信折痕」的框，寬度照她的紙圖原比例（3:4）算，圖與字都不變形（折痕圖跟著紙一起縮到同一塊，見 receive.css 的 .rv-out）
+  const letterW = tall ? Math.round(Math.max(300, Math.min(vp.w * 0.92, vp.h * 0.6))) : scene ? Math.round(paperBox.h * PAPER_AR * u) : Math.min(520, avail);
+  /** 原始座標 → 跟畫面一起縮放的 CSS 長度 */
+  const nu = (n: number): string => `calc(var(--nd-u) * ${n})`;
   const front = dto?.letter?.frontAttachmentId ? recvAttachmentUrl(token, dto.letter.frontAttachmentId) : null;
 
   /* ---------- 信封（正面或背面） ---------- */
@@ -121,19 +144,21 @@ function ReceiveView({ token }: { token: string }) {
   useLayoutEffect(() => {
     const host = envRef.current;
     if (!host || !dto || !pk || !r) return;
+    // 明信片收下之前不畫（卡片上就是信的內容；D-030：收下才算數）
+    if (pc && !r.entered) return;
     if (pc || side === 'front') {
       host.innerHTML = envFrontHTML(pk, { office: dto.office, t: dto.sentAt, stampTaken: r.stampTaken });
       if (pc && sheet) {
-        const card = $('.ev-card', host);
-        if (card) mountSheet(card, sheet, W, {});
+        const card = $('.envf > .ev-card', host);
+        if (card) mountCardFace(card, sheet, W, pk.cardSide === 'back');
       }
       paintZones(host, pk);
       const st = $('.ev-stamp', host);
-      if (st && !r.stampTaken) holdToPry(st, 950, () => void pryStamp(st));
+      if (st && !r.stampTaken && r.entered) holdToPry(st, 950, () => void pryStamp(st));
     } else {
       host.innerHTML = envBackHTML(pk, r, prefs.era);
       const wx = $('.eb-wax', host);
-      if (wx && !r.waxTaken && !r.opened) holdToPry(wx, 1000, () => void pryWax(wx));
+      if (wx && !r.waxTaken && !r.opened && r.entered) holdToPry(wx, 1000, () => void pryWax(wx));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [envKey]);
@@ -150,7 +175,7 @@ function ReceiveView({ token }: { token: string }) {
   }, [dto ? (dto.recv.entered ? 2 : 1) : 0]);
 
   /* ---------- 打開之後：信和附件 ---------- */
-  const outKey = dto ? JSON.stringify([r?.opened, dto.attachments?.length, !!sheet, avail]) : '';
+  const outKey = dto ? JSON.stringify([r?.opened, dto.attachments?.length, !!sheet, letterW]) : '';
   useLayoutEffect(() => {
     const out = outRef.current;
     if (!out || !dto || !r || pc) return;
@@ -163,7 +188,7 @@ function ReceiveView({ token }: { token: string }) {
       ((dto.attachments ?? []).length
         ? `<div class="atts">${dto.attachments!.map((a) => `<div class="att" style="--r:${(hash(a.id) % 9) - 4}deg"><span class="clip"></span><img src="/api${a.url}" alt="附件照片"></div>`).join('')}</div>`
         : '');
-    mountLetter($('#rvLetter', out)!, sheet, Math.min(520, avail));
+    mountLetter($('#rvLetter', out)!, sheet, letterW);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outKey]);
 
@@ -198,7 +223,7 @@ function ReceiveView({ token }: { token: string }) {
       await anim(st, [{ opacity: 1, translate: '3px -5px' }, { opacity: 0, translate: '30px -70px', rotate: '25deg' }], { d: 750, e: 'ease-in' });
       setDto(d);
       void app.refreshCounts();
-      toast('郵票撬下來了，收進抽屜了。');
+      toast(T('郵票已收進抽屜。'));
     } catch (e) {
       fail(e);
     }
@@ -209,7 +234,7 @@ function ReceiveView({ token }: { token: string }) {
       await anim(wx, [{ opacity: 1 }, { opacity: 0, translate: '0 -60px', rotate: '40deg', scale: '1.1' }], { d: 700, e: 'ease-in' });
       setDto(d);
       void app.refreshCounts();
-      toast('火漆撬下來了，收進抽屜了。');
+      toast(T('火漆已收進抽屜。'));
     } catch (e) {
       fail(e);
     }
@@ -248,7 +273,6 @@ function ReceiveView({ token }: { token: string }) {
       const d = await api.recvCollect(token);
       setDto(d);
       void app.refreshCounts();
-      toast('收進抽屜了。');
     } catch (e) {
       fail(e);
     }
@@ -256,16 +280,16 @@ function ReceiveView({ token }: { token: string }) {
 
   if (err)
     return (
-      <div ref={wrapRef}>
-        <Empty title={err.code === 'GONE' ? '信已經退回了' : '打不開這個連結'}>
+      <div ref={wrapRef} className={scene ? 'nd-rv-msg' : undefined}>
+        <Empty title={err.code === 'GONE' ? T('信已退回') : T('連結打不開')}>
           <p>{err.msg}</p>
           <button type="button" className="btn" onClick={() => nav('/')}>
-            回首頁
+            {T('回封面')}
           </button>
         </Empty>
       </div>
     );
-  if (!dto || !pk || !r) return <p className="hint" ref={wrapRef as never}>打開信箱…</p>;
+  if (!dto || !pk || !r) return <p className={'hint' + (scene ? ' nd-rv-msg' : '')} ref={wrapRef as never}>{T('讀取中…')}</p>;
 
   if (!r.entered) {
     const take = async () => {
@@ -277,84 +301,130 @@ function ReceiveView({ token }: { token: string }) {
         fail(e);
       }
     };
+    if (scene)
+      return (
+        <div className="rv-table nd-rv-table" ref={wrapRef}>
+          <div className="rv-head">
+            <span className="h2">
+              {TT(pc ? '{x}寄來的明信片' : '{x}寄來的信', { x: dto.fromName || T('有個人') })}
+            </span>
+            <span className="hint">{spaced(dto.no)}</span>
+          </div>
+          {/* 收下之前信封先躺在原位（不能撬、不能開）；明信片收下前不露出內容，只有按鈕 */}
+          {!pc && (
+            <div className="rv-envwrap" style={tall ? { width: W } : { left: nu(envBox.x), top: nu(envBox.y), width: nu(envBox.w) }}>
+              <div id="rvEnv" ref={envRef}></div>
+            </div>
+          )}
+          <div className="rv-tools">
+            <span className="hint">
+              {TT('{x}送到了。', { x: T(pc ? '明信片' : '信') })}
+              {pc && T('明信片沒有信封，收下就算簽收。')}
+            </span>
+            <button type="button" className="btn primary" id="rvTake" onClick={() => void take()}>
+              {pc ? T('收下') : T('收下')}
+            </button>
+          </div>
+        </div>
+      );
     return (
       <div className="rv-table" ref={wrapRef}>
         <div className="rv-head">
           <span className="h2" style={{ fontSize: 20 }}>
-            {dto.fromName || '有個人'}寄來的{pc ? '明信片' : '信'}
+            {TT(pc ? '{x}寄來的明信片' : '{x}寄來的信', { x: dto.fromName || T('有個人') })}
           </span>
           <span className="hint">{spaced(dto.no)}</span>
         </div>
         <div className="empty">
-          <p>郵差把{pc ? '明信片' : '信'}放進你的信箱了。</p>
-          {pc && <p className="hint">明信片沒有信封，收下就算簽收。</p>}
+          <p>{TT('{x}送到了。', { x: T(pc ? '明信片' : '信') })}</p>
+          {pc && <p className="hint">{T('明信片沒有信封，收下就算簽收。')}</p>}
           <button type="button" className="btn primary" id="rvTake" onClick={() => void take()}>
-            收下{pc ? '明信片' : '這封信'}
+            {pc ? T('收下') : T('收下')}
           </button>
         </div>
       </div>
     );
   }
 
-  const T: React.ReactNode[] = [];
-  const stampHint = pk.stampPos && !r.stampTaken && (pc || side === 'front') && (
+  const tools: React.ReactNode[] = [];
+  // 打開信封之後信封在信紙下面，郵票被信紙蓋住撬不到（跟火漆一樣要在打開之前），所以打開後不再提示（明信片沒有信封，不受影響）
+  const stampHint = pk.stampPos && !r.stampTaken && (pc || (side === 'front' && !r.opened)) && (
     <span key="h" className="hint">
-      想收藏郵票：按住郵票不放，慢慢撬起來。
+      {T('按住郵票，撬下來收藏。')}
     </span>
   );
   if (pc)
-    T.push(
-      <button key="card" type="button" className="btn" id="rvCard" onClick={() => sheet && openModal({ content: <FlipCard front={front} sheet={sheet} env={{}} /> })}>
-        翻過來看正面
+    tools.push(
+      <button key="card" type="button" className="btn" id="rvCard" onClick={() => sheet && openModal({ content: <FlipCard front={front} sheet={sheet} env={{}} startOnSheet={pk.cardSide === 'back'} /> })}>
+        {T('翻面')}
       </button>,
     );
   else {
     if (!r.opened)
-      T.push(
+      tools.push(
         <button key="o" type="button" className="btn primary" id="rvOpen" disabled={busy} onClick={() => void open()}>
-          打開信封
+          {T('打開信封')}
         </button>,
       );
-    T.push(
+    tools.push(
       <button key="f" type="button" className="btn" id="rvFlip" onClick={() => void flip()}>
-        {side === 'front' ? '翻到背面' : '翻到正面'}
+        {T('翻面')}
       </button>,
     );
     if (side === 'back' && E.cl === 'wax' && !r.waxTaken && !r.opened)
-      T.push(
+      tools.push(
         <span key="w" className="hint">
-          火漆可以不管它；想收藏，就按住火漆不放把它撬下來（要在打開信封之前）。
+          {T('拆信前，按住火漆，撬下來收藏。')}
         </span>,
       );
   }
-  if (stampHint) T.push(stampHint);
+  if (stampHint) tools.push(stampHint);
   if (r.opened && !r.collected)
-    T.push(
+    tools.push(
       <button key="k" type="button" className="btn primary" id="rvKeep" onClick={() => void collect()}>
-        收進抽屜
+        {T('收進抽屜')}
       </button>,
     );
   else if (r.collected)
-    T.push(
+    tools.push(
       <span key="c" className="hint">
-        收好了，放在抽屜裡。
+        {T('已收進抽屜。')}
       </span>,
     );
 
+  // 【隨手做的，不算數】收好之後的「去抽屜看看」，不是 tr3.0 或組員的圖要的，要刪就整段刪
+  if (scene && r.collected)
+    tools.push(
+      <button key="d" type="button" className="btn" id="rvDrawer" onClick={() => nav('/drawer')}>
+        {T('去抽屜')}
+      </button>,
+    );
+
+  const envStyle = scene && !tall ? { left: nu(envBox.x), top: nu(envBox.y), width: nu(envBox.w) } : { width: W };
   return (
-    <div className="rv-table" ref={wrapRef}>
+    <div className={'rv-table' + (scene ? ' nd-rv-table' + (r.opened ? ' opened' : '') + (pc ? ' pc' : '') + (E.cl === 'wax' ? ' wax' : '') : '')} ref={wrapRef}>
       <div className="rv-head">
-        <span className="h2" style={{ fontSize: 20 }}>
-          {dto.fromName || '有個人'}寄來的{pc ? '明信片' : '信'}
+        <span className="h2" style={scene ? undefined : { fontSize: 20 }}>
+          {TT(pc ? '{x}寄來的明信片' : '{x}寄來的信', { x: dto.fromName || T('有個人') })}
         </span>
         <span className="hint">{spaced(dto.no)}</span>
       </div>
-      <div className="rv-envwrap" style={{ width: W }}>
+      <div className="rv-envwrap" style={envStyle}>
         <div id="rvEnv" ref={envRef}></div>
       </div>
       <div className="rv-out" id="rvOut" ref={outRef}></div>
-      <div className="rv-tools">{T}</div>
-      <TroubleBox token={token} fromName={dto.fromName} />
+      {/* 手繪版：按鈕和「這封信讓你不舒服？」放在同一欄往下排（視窗小的時候按鈕會換行，分開各自定位會互相壓住） */}
+      {scene ? (
+        <div className="rv-side">
+          <div className="rv-tools">{tools}</div>
+          <TroubleBox token={token} fromName={dto.fromName} />
+        </div>
+      ) : (
+        <>
+          <div className="rv-tools">{tools}</div>
+          <TroubleBox token={token} fromName={dto.fromName} />
+        </>
+      )}
     </div>
   );
 }
@@ -374,14 +444,14 @@ function TroubleBox({ token, fromName }: { token: string; fromName: string }) {
   const [note, setNote] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(true);
   const [busy, setBusy] = useState(false);
-  const who = fromName || '這個人';
+  const who = fromName || T('這個人');
 
   const block = async () => {
-    if (!confirm(`不再收${who}寄來的信？之後${who}寄的信都不會送到你這裡，對方不會知道。可以到「帳號設定」解除。`)) return;
+    if (!confirm(TT('不再收{x}的信？之後他的信不會送來，對方不會知道。可到帳號頁解除。', { x: who }))) return;
     setBusy(true);
     try {
       await api.recvBlock(token);
-      app.toast(`封鎖了。之後不會再收到${who}寄來的信。`);
+      app.toast(TT('已不再收{x}的信。', { x: who }));
       setMode('done');
     } catch (e) {
       app.toast((e as Error).message);
@@ -393,7 +463,7 @@ function TroubleBox({ token, fromName }: { token: string; fromName: string }) {
     setBusy(true);
     try {
       await api.recvReport(token, reason, note.trim(), alsoBlock);
-      app.toast('收到你的檢舉了，我們會處理。管理員看不到信的內容，只看得到你選的原因與說明。');
+      app.toast(T('已送出檢舉。管理員看不到信的內容，只看得到你填的原因。'));
       setMode('done');
     } catch (e) {
       app.toast((e as Error).message);
@@ -402,44 +472,44 @@ function TroubleBox({ token, fromName }: { token: string; fromName: string }) {
     }
   };
 
-  if (mode === 'done') return <p className="hint rv-trouble">已經處理了。</p>;
+  if (mode === 'done') return <p className="hint rv-trouble">{T('已處理。')}</p>;
   return (
     <details className="rv-trouble">
-      <summary>這封信讓你不舒服？</summary>
+      <summary>{T('這封信讓你不舒服？')}</summary>
       {mode === 'idle' ? (
         <div className="row">
           <button type="button" className="btn small" id="rvBlock" disabled={busy} onClick={() => void block()}>
-            不再收{who}的信
+            {TT('不再收{x}的信', { x: who })}
           </button>
           <button type="button" className="btn small ghost" id="rvReport" onClick={() => setMode('report')}>
-            檢舉
+            {T('檢舉')}
           </button>
         </div>
       ) : (
         <div className="rv-report">
           <label className="field">
-            <span>原因</span>
+            <span>{T('原因')}</span>
             <select value={reason} onChange={(e) => setReason(e.target.value as ReportReason)}>
               {REASONS.map(([k, l]) => (
                 <option key={k} value={k}>
-                  {l}
+                  {T(l)}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            <span>補充說明（選填，管理員看得到這段，看不到信的內容）</span>
+            <span>{T('補充說明（選填）')}</span>
             <textarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           <label>
-            <input type="checkbox" checked={alsoBlock} onChange={(e) => setAlsoBlock(e.target.checked)} /> 同時不再收{who}的信
+            <input type="checkbox" checked={alsoBlock} onChange={(e) => setAlsoBlock(e.target.checked)} /> {TT('同時不再收{x}的信', { x: who })}
           </label>
           <div className="row">
             <button type="button" className="btn small primary" disabled={busy} onClick={() => void report()}>
-              送出檢舉
+              {T('送出')}
             </button>
             <button type="button" className="btn small ghost" onClick={() => setMode('idle')}>
-              取消
+              {T('取消')}
             </button>
           </div>
         </div>

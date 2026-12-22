@@ -12,6 +12,7 @@ import { charWidth, fitText, gridCursor, paperGrid, type Cell, type FontDTO, typ
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { api, attachmentUrl, paperTemplateUrl } from '../api/client.ts';
+import { WinFrame } from '../components/common.tsx';
 import { readImg, toJpeg } from '../lib/image.ts';
 import { letterHas, loadCurrentLetter } from '../lib/letters.ts';
 import { guardNoRegret } from '../lib/noRegret.ts';
@@ -21,6 +22,7 @@ import { uid } from '../lib/util.ts';
 import { useApp } from '../state/app.tsx';
 import { A, boxStyle, M, SCENE_H, SCENE_W, useViewport } from './art.ts';
 import { VolumeRows } from './Cover.tsx';
+import { displayIndex, editedLogical, logicalIndex, unwrap, wrapText } from './blockText.ts';
 import { emptyDraft, eraseStrokes, hasDraft, loadDraft, loadHeld, loadUi, saveDraft, saveHeld, saveUi, type Block, type DeskUi, type Draft, type Mode, type Strike, type Tool } from './draft.ts';
 import { LANGS, setLang, useLang } from './i18n.ts';
 import { caretRect, cellAt, cellRect, DOC_W, docH, drawStrokes, freeCell, layoutOf, mountReadonly, placed, renderChars, type Rect, rowDrop } from './ndPaper.ts';
@@ -31,8 +33,8 @@ import './desk.css';
 /** 信紙傾斜的角度（組員的圖是斜放的） */
 const TILT = -3.9;
 /** 信紙內容區在各種擺法下的寬度（原始座標）÷ 1200 ＝縮放倍率 */
-/** 明信片的信紙佔卡片寬的比例：讓打字範圍的右邊界對到組員圖上的分隔線（樣式在 desk.css 的 .nd-postcard .nd-paper-content） */
-const CARD_DOC = 0.8165;
+/** 明信片的信紙佔卡片寬的比例：整張卡片都能寫，信紙（寬 1200、高 756）剛好鋪滿卡片（樣式在 desk.css 的 .nd-postcard .nd-paper-content） */
+const CARD_DOC = 1;
 const ZOOM = { paper: (1775 * 0.9) / DOC_W, postcard: (1368 * CARD_DOC) / DOC_W, paperFull: (2573 * 0.94) / DOC_W, postcardFull: (2436 * CARD_DOC) / DOC_W };
 const ERASER_R = 19;
 const COLORS = ['#303b66', '#242424', '#8f3443', '#597a61', '#655487', '#9e6d3b', '#385b8a', '#6e6e72', '#be856c', '#91a8bb'];
@@ -82,11 +84,12 @@ export function NewDeskPage() {
   const [strike, setStrike] = useState(false);
   const [eraser, setEraser] = useState(false);
   /** 筆蓋蓋回筆上了（按筆蓋結束書寫，人還留在書桌）；再拿筆就打開 */
-  const [capped, setCapped] = useState(false);
-  const finishStay = useRef(false);
   const [full, setFull] = useState(false);
   const [refOpen, setRefOpen] = useState(true);
   const [popup, setPopup] = useState<Popup | null>(null);
+  const [langOpen, setLangOpen] = useState(false);
+  /** 選了鍵盤、還沒點「！」選輸入模式：「！」一直跳；過一會兒（或他想打字、點信紙）還沒選，就多一句引導 */
+  const [modeNudge, setModeNudge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tick, repaint] = useReducer((n: number) => n + 1, 0);
   const writer = useRef<SheetWriter | null>(null);
@@ -103,7 +106,10 @@ export function NewDeskPage() {
       return n;
     });
   }, []);
-  const closePopup = useCallback(() => setPopup(null), []);
+  const closePopup = useCallback(() => {
+    setPopup(null);
+    setLangOpen(false);
+  }, []);
   const msg = useCallback((key: string) => setPopup({ kind: 'msg', key, anchor: null }), []);
 
   /* ---------- 登入、讀信、寫入佇列（跟原本的書桌同一套） ---------- */
@@ -185,7 +191,16 @@ export function NewDeskPage() {
   const reload = useCallback(async () => {
     try {
       await writer.current?.flush();
-      const cur = await loadCurrentLetter(prefs.era);
+      let cur = await loadCurrentLetter(prefs.era);
+      // 從櫃台回書桌，就是回書桌：信還掛在櫃台的話直接帶回來（櫃台做過的事都留著），不另外擋一道
+      if (cur?.trip) {
+        try {
+          await api.goHome(cur.id);
+          cur = await loadCurrentLetter(prefs.era);
+        } catch {
+          /* 已經不在櫃台了就照常往下 */
+        }
+      }
       if (cur) attach(cur);
       setLoadErr(false);
     } catch {
@@ -244,6 +259,23 @@ export function NewDeskPage() {
   const inking = !!mode && (strike || tool === 'pen');
   const typing = mode === 'permanent' && tool === 'keyboard' && !strike;
   const editing = mode === 'editable' && tool === 'keyboard' && !strike;
+  const needMode = tool === 'keyboard' && !mode && !trip;
+  useEffect(() => {
+    if (!needMode) {
+      setModeNudge(false);
+      return;
+    }
+    const id = window.setTimeout(() => setModeNudge(true), 5000);
+    // 直接開始打字也算「還沒做對」，馬上說
+    const key = (e: KeyboardEvent) => {
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) setModeNudge(true);
+    };
+    window.addEventListener('keydown', key);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('keydown', key);
+    };
+  }, [needMode]);
 
   // 換了一張信紙：把這張紙的草稿讀出來
   if (sheet && draftFor.current !== sheet.id) {
@@ -313,49 +345,211 @@ export function NewDeskPage() {
     }
   }, []);
 
-  /** 可編輯的一塊文字（textarea）。位置已經對齊格子，之後寫進後端時落在同一格 */
+  /**
+   * 可編輯的文字貼紙（textarea）：沒有框，只有字與游標。
+   * - 位置對齊格子，寬度跟著字數長（字距就是字體本來的樣子），一行寫滿就自動換行：寫定之後字落在同一格、同一行。
+   * - 點信紙空白處長出一塊；點框外結束，點字裡面接著寫；直接拖字就能移動（放開時對齊格子）。
+   * - 點進字裡面，右邊會出現一個圈（她畫的「滑块」）：左右拖就是調這一塊的寬度，字在新的寬度裡重新排；沒拉過就跟著字數長。
+   * - 自動換的行叫軟換行（blockText.ts）：拉寬、換紙的時候會接回去重排；使用者自己按的 Enter 不會。
+   */
+  const grips = useRef(new WeakMap<HTMLTextAreaElement, HTMLImageElement>());
   const makeBlock = useCallback(
     (b: Block): HTMLTextAreaElement => {
       const s = st.current;
-      const Lo = layoutOf(s.sheet!);
+      const sheet = s.sheet!;
+      const Lo = layoutOf(sheet);
+      const g = Lo.g;
+      const v = s.vertical;
       const n = document.createElement('textarea');
-      n.className = 'nd-type-block' + (s.vertical ? ' nd-vertical' : '');
+      n.className = 'nd-type-block' + (v ? ' nd-vertical' : '');
       n.value = b.text;
       n.dataset.id = b.id;
       n.spellcheck = false;
       n.autocomplete = 'off';
       n.setAttribute('aria-label', tRef.current('write'));
       n.readOnly = !(s.mode === 'editable' && s.tool === 'keyboard' && !s.strike);
-      const right = Lo.x0 + Lo.g.units * Lo.uw;
-      // 打字時就長得跟寫定之後一樣：一個全形字剛好佔一格（字距補到格寬、字在格子正中間），橫線信紙的字一樣往下靠近底線
-      const ls = Math.max(0, 2 * Lo.uw - Lo.fs),
-        // 文字框裡的字天生比格子裡的字低一點（截圖量到約 0.36 個字高），扣掉才會跟寫定後同高
-        drop = Math.max(0, rowDrop(s.sheet!, Lo) - Lo.fs * 0.36);
-      n.style.cssText = s.vertical
-        ? `left:0;top:${b.y}px;width:${b.x}px;height:${Math.max(Lo.fs * 2, Lo.y0 + Lo.g.units * Lo.uw - b.y) + ls / 2 + 1}px;line-height:${Lo.lh}px;letter-spacing:${ls}px;padding-top:${ls / 2}px;box-sizing:border-box`
-        : `left:${b.x}px;top:${b.y}px;width:${Math.max(Lo.fs * 2, right - b.x) + ls / 2 + 1}px;line-height:${Lo.lh}px;height:${Lo.lh}px;letter-spacing:${ls}px;padding-left:${ls / 2}px;box-sizing:border-box;translate:0 ${drop}px`;
+      // 文字框裡的字天生比格子裡的字低一點（截圖量到約 0.36 個字高），扣掉才會跟寫定後同高
+      const drop = Math.max(0, rowDrop(sheet, Lo) - Lo.fs * 0.36);
       n.style.fontSize = Lo.fs + 'px';
-      const fit = () => {
-        if (s.vertical) return;
-        n.style.height = Lo.lh + 'px';
-        n.style.height = Math.max(Lo.lh, Math.min(n.scrollHeight, st.current.H - b.y)) + 'px';
+      n.style.lineHeight = Lo.lh + 'px';
+      const startCell = (): Cell => cellAt(sheet, Lo, v ? b.x - Lo.lh / 2 : b.x + 1, v ? b.y + 1 : b.y + Lo.lh / 2);
+      const cw = (ch: string) => charWidth(ch, g);
+      /** 這一塊一行最多幾個半格：到紙邊，或使用者拉的寬度 */
+      const capOf = () => Math.max(2, Math.min(g.units - startCell()[1], b.w ?? Infinity));
+      // 上一次整理好的樣子（拿來算使用者改了什麼）
+      let last = { text: b.text, soft: [...(b.soft ?? [])] };
+      // 拉寬的把手
+      const grip = new Image();
+      grip.src = A('滑块');
+      grip.alt = '';
+      grip.draggable = false;
+      grip.className = 'nd-block-grip';
+      grips.current.set(n, grip);
+      /** 位置與大小：橫書寬度跟著字長（拉過就是拉的寬度）、高度＝行數；直書從這一欄一路到紙底 */
+      const place = () => {
+        const lines = n.value.split('\n').length;
+        if (v) {
+          n.style.cssText += `;left:0;top:${b.y}px;width:${b.x}px;height:${Math.max(Lo.fs * 2, Lo.y0 + g.units * Lo.uw - b.y)}px`;
+          grip.hidden = true;
+          return;
+        }
+        n.style.left = b.x + 'px';
+        n.style.top = b.y + 'px';
+        n.style.translate = `0 ${drop}px`;
+        n.style.height = lines * Lo.lh + 'px';
+        if (b.w) n.style.width = b.w * Lo.uw + 'px';
+        else {
+          n.style.width = '1px';
+          n.style.width = Math.max(Lo.fs, n.scrollWidth + 2) + 'px';
+        }
+        const wpx = parseFloat(n.style.width);
+        const gs = Math.max(22, Lo.fs * 0.8);
+        grip.style.width = grip.style.height = gs + 'px';
+        grip.style.left = b.x + wpx + 2 + 'px';
+        grip.style.top = b.y + drop + (lines * Lo.lh - gs) / 2 + 'px';
       };
-      requestAnimationFrame(fit);
-      n.onfocus = () => (activeBlock.current = b.id);
-      n.oninput = () => {
-        b.text = n.value;
-        fit();
+      /** 把原文照現在的寬度重新排，游標停在原文的第 caret 個字後面（null＝不動游標） */
+      const apply = (logical: string, caret: number | null) => {
+        const wr = wrapText(logical, capOf(), g.maxRows - startCell()[0], cw);
+        n.value = wr.text;
+        b.text = wr.text;
+        b.soft = wr.soft.length ? wr.soft : undefined;
+        last = { text: wr.text, soft: wr.soft };
+        if (caret !== null) {
+          const at = displayIndex(Math.min(caret, wr.logical.length), wr.softAt);
+          n.setSelectionRange(at, at);
+        }
+        if (wr.cut) nag(tRef.current('sheetFull'));
+        place();
         persist();
       };
+      const settle = (inputType = '') => {
+        const e = editedLogical(last, n.value, inputType);
+        apply(e.logical, e.caret);
+      };
+      // 剛長出來、或換了紙：位置夾進這張紙，整塊照這張紙的格子重排
+      {
+        const [r0, u0] = startCell();
+        const logical = unwrap(b.text, b.soft ?? []);
+        const probe = wrapText(logical, capOf(), g.maxRows, cw);
+        const lines = probe.text.split('\n').length;
+        const row = Math.min(r0, Math.max(0, g.maxRows - lines));
+        const rc = cellRect(Lo, row, Math.min(u0, Math.max(0, g.units - 2)), 2);
+        b.x = v ? rc.x + rc.w : rc.x;
+        b.y = rc.y;
+        if (logical) {
+          const wr = wrapText(logical, capOf(), g.maxRows - startCell()[0], cw);
+          n.value = b.text = wr.text;
+          b.soft = wr.soft.length ? wr.soft : undefined;
+          last = { text: wr.text, soft: wr.soft };
+        }
+      }
+      place();
+      requestAnimationFrame(place);
+      n.onfocus = () => {
+        activeBlock.current = b.id;
+        grip.classList.add('on');
+      };
+      n.oninput = (e) => {
+        if ((e as InputEvent).isComposing) {
+          b.text = n.value;
+          place();
+          return;
+        }
+        settle((e as InputEvent).inputType);
+      };
+      n.addEventListener('compositionend', () => settle());
       n.onblur = () => {
+        // 點把手的時候字框會失去焦點，把手要留著
+        if (!dragging) grip.classList.remove('on');
         if (b.text) return;
         draft.current.blocks = draft.current.blocks.filter((x) => x.id !== b.id);
         n.remove();
+        grip.remove();
         persist();
+      };
+      // 拉把手：左右拖，調這一塊的寬度（半格為單位，最窄一格，最寬到紙邊），字在新寬度裡重排
+      let dragging = false;
+      grip.onmousedown = (e) => e.preventDefault();
+      grip.onclick = (e) => e.stopPropagation();
+      grip.onpointerdown = (e) => {
+        if (n.readOnly || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragging = true;
+        grip.setPointerCapture?.(e.pointerId);
+        const move = (ev: PointerEvent) => {
+          const [qx] = point(ev);
+          const maxW = g.units - startCell()[1];
+          const w = Math.min(maxW, Math.max(2, Math.round((qx - b.x) / Lo.uw)));
+          if (w === b.w) return;
+          b.w = w;
+          const caret = logicalIndex(n.selectionStart ?? 0, last.soft);
+          apply(unwrap(n.value, last.soft), caret);
+        };
+        const up = () => {
+          dragging = false;
+          grip.removeEventListener('pointermove', move);
+          grip.removeEventListener('pointerup', up);
+          grip.removeEventListener('pointercancel', up);
+          n.focus({ preventScroll: true });
+        };
+        grip.addEventListener('pointermove', move);
+        grip.addEventListener('pointerup', up);
+        grip.addEventListener('pointercancel', up);
+      };
+      // 拖字：移動超過幾 px 才算拖（沒動就是點一下，游標照常落在字裡）
+      n.onpointerdown = (e) => {
+        if (n.readOnly || e.button !== 0) return;
+        const sx = e.clientX,
+          sy = e.clientY;
+        const [px, py] = point(e);
+        const ox = px - b.x,
+          oy = py - b.y;
+        let moved = false;
+        const move = (ev: PointerEvent) => {
+          if (!moved) {
+            if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+            moved = true;
+            n.classList.add('nd-dragging');
+            n.setPointerCapture?.(e.pointerId);
+          }
+          ev.preventDefault();
+          const [qx, qy] = point(ev);
+          const rows = n.value.split('\n');
+          const at = cellAt(sheet, Lo, v ? qx - ox - Lo.lh / 2 : qx - ox + 1, v ? qy - oy + 1 : qy - oy + Lo.lh / 2);
+          // 不能拖到框放不下的地方（拖過去字會被重新換行，位置就對不上了）
+          const longest = Math.max(b.w ?? 0, ...rows.map((ln) => [...ln].reduce((a, ch) => a + charWidth(ch, g), 0)));
+          const maxU = Math.max(0, Math.floor((g.units - longest) / 2) * 2);
+          const r = cellRect(Lo, Math.min(at[0], Math.max(0, g.maxRows - rows.length)), Math.min(at[1], maxU), 2);
+          b.x = v ? r.x + r.w : r.x;
+          b.y = r.y;
+          place();
+        };
+        const up = () => {
+          n.removeEventListener('pointermove', move);
+          n.removeEventListener('pointerup', up);
+          n.removeEventListener('pointercancel', up);
+          if (!moved) return;
+          n.classList.remove('nd-dragging');
+          settle();
+          n.focus({ preventScroll: true });
+        };
+        n.addEventListener('pointermove', move);
+        n.addEventListener('pointerup', up);
+        n.addEventListener('pointercancel', up);
       };
       return n;
     },
-    [persist],
+    [persist, point, nag],
+  );
+  /** 一塊貼紙要放進畫面的元素：字框＋它右邊的把手 */
+  const blockEls = useCallback(
+    (b: Block): HTMLElement[] => {
+      const n = makeBlock(b);
+      return [n, grips.current.get(n)!];
+    },
+    [makeBlock],
   );
 
   // 字、文字塊、筆畫：內容或模式變了就重畫
@@ -377,11 +571,11 @@ export function NewDeskPage() {
     const host = blocksRef.current;
     host.style.fontFamily = fontCSS(sheet.font);
     host.style.color = ui.color;
-    host.replaceChildren(...draft.current.blocks.map(makeBlock));
+    host.replaceChildren(...draft.current.blocks.flatMap(blockEls));
     paintInk();
     // 只在內容或模式變了才重畫（不然打到一半的文字塊會失去游標）；草稿是 ref，改了之後靠 repaint() 觸發
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet, marksN, typing, editing, ui.color, vertical, H, tick, makeBlock, paintInk]);
+  }, [sheet, marksN, typing, editing, ui.color, vertical, H, tick, blockEls, paintInk]);
 
   /* ---------- 落子無悔：打字 ---------- */
   const typeChars = useCallback(
@@ -480,28 +674,35 @@ export function NewDeskPage() {
     return () => document.removeEventListener('selectionchange', collapse);
   }, []);
 
+  /** 按下去的時候正在寫字：這一下只是「點框外，結束這一塊」，不另外開新的 */
+  const endOnly = useRef(false);
+  const onDocDown = (e: React.PointerEvent) => {
+    const a = document.activeElement;
+    endOnly.current = a instanceof HTMLTextAreaElement && a.classList.contains('nd-type-block') && !!a.value.trim() && !(e.target as HTMLElement).closest('textarea');
+  };
   const onDocClick = (e: React.MouseEvent) => {
     const s = st.current;
+    if (s.tool === 'keyboard' && !s.mode && !(e.target as HTMLElement).closest('textarea,canvas')) setModeNudge(true);
     if ((e.target as HTMLElement).closest('textarea,canvas') || !s.sheet || !s.mode || s.tool !== 'keyboard' || s.strike || busy) return;
     const [x, y] = point(e);
     if (x < 0 || y < 0 || x > DOC_W || y > s.H) return;
     const Lo = layoutOf(s.sheet);
     const at = cellAt(s.sheet, Lo, x, y);
-    if (at === 'blocked') {
-      nag(t('postcardRight'));
-      return;
-    }
     if (s.mode === 'permanent') {
       if (!moveCaret(at)) nag(t('lineFull'));
       imeRef.current?.focus({ preventScroll: true });
       return;
     }
-    // 可編輯：在那一格開一塊新的文字
+    // 可編輯：點框外先結束上一塊；再點一下才在那一格長出新的文字
+    if (endOnly.current) {
+      endOnly.current = false;
+      return;
+    }
     const r = cellRect(Lo, at[0], at[1], 2);
     const b: Block = { id: uid(), x: s.vertical ? r.x + r.w : r.x, y: r.y, text: '' };
     draft.current.blocks.push(b);
-    const n = makeBlock(b);
-    blocksRef.current?.append(n);
+    const [n, gr] = blockEls(b) as [HTMLTextAreaElement, HTMLElement];
+    blocksRef.current?.append(n, gr);
     n.focus();
   };
 
@@ -678,7 +879,7 @@ export function NewDeskPage() {
             const at0 = cellAt(p, Lo, Lo.g.vertical ? b.x - Lo.lh / 2 : b.x + 1, Lo.g.vertical ? b.y + 1 : b.y + Lo.lh / 2);
             const lines = b.text.replace(/\r\n?/g, '\n').split('\n');
             for (let i = 0; i < lines.length; i++) {
-              if (at0 !== 'blocked' && at0[0] + i < Lo.g.maxRows) {
+              if (at0[0] + i < Lo.g.maxRows) {
                 const c = contentOf(w.display());
                 const at = freeCell(c, p, [at0[0] + i, at0[1]]);
                 if (at && !sameCell(at, gridCursor(c, p))) w.push({ kind: 'move', at });
@@ -809,7 +1010,6 @@ export function NewDeskPage() {
     if (serverLocked && !nm) nm = 'permanent';
     setStrike(false);
     setEraser(false);
-    setCapped(false);
     // 改成落子無悔：草稿照格子落到紙上（還留在瀏覽器，沒送後端），這個模式下不能刪、不能擦
     if (nm === 'permanent' && hasDraft(draft.current) && !(await commitDraft(nt))) return;
     // 改回可編輯：剛才落子無悔寫的全部變回可以改的草稿
@@ -826,20 +1026,11 @@ export function NewDeskPage() {
     const ok = (await releaseHeld()) && (await w.flush(30000));
     setBusy(false);
     if (!ok) return app.toast(t('retrying'));
-    // 按筆蓋：寫定之後蓋上筆蓋、留在書桌（要寄再按右邊的勾）；按勾：直接去郵局
-    if (finishStay.current) {
-      setEraser(false);
-      setStrike(false);
-      setCapped(true);
-      setUi({ tool: null, mode: null });
-      sfx('paper');
-      return;
-    }
+    // 筆蓋跟右邊的勾一樣，都是「寫完了，下一步」：直接去郵局，沒有蓋筆蓋的動作
     toPost();
   };
-  const finish = (el: HTMLElement, stay = false) => {
+  const finish = (el: HTMLElement) => {
     if (!L || !sheet || busy) return;
-    finishStay.current = stay;
     if (trip) return toPost();
     // 看的是「現在這張」有沒有寫：謄寫之後新的一張還空白時，桌邊的舊信紙不算（後端也是這樣判斷，不擋的話到郵局才會被退回來）
     if (!hasContent(sheet) && !hasDraft(draft.current) && !L.attachments.length) return msg('emptySheet');
@@ -985,11 +1176,13 @@ export function NewDeskPage() {
     return (
       <Scene className="nd-desk-scene">
         {(loadErr || guestErr) && (
-          <div className="nd-lock">
-            <p>{t('deskError')}</p>
-            <button type="button" className="nd-text-choice nd-link" onClick={() => (guestErr ? setGuestErr(false) : void reload())}>
-              {t('retry')}
-            </button>
+          <div className="nd-lock win" role="alertdialog">
+            <WinFrame>
+              <p className="win-text">{t('deskError')}</p>
+              <button type="button" className="nd-text-choice nd-link" onClick={() => (guestErr ? setGuestErr(false) : void reload())}>
+                {t('retry')}
+              </button>
+            </WinFrame>
           </div>
         )}
       </Scene>
@@ -1001,13 +1194,28 @@ export function NewDeskPage() {
   const modeGuide = t(mode === 'editable' ? 'keyEdit' : mode === 'permanent' ? 'keyLock' : 'chooseMode');
   const toggleMode = () => void choose('keyboard', mode === 'permanent' ? 'editable' : 'permanent');
   const moreOutside = !postcard && !full;
+  /** 「更多」氣泡裡放幾個鍵：換紙（信紙才有）、上傳、全螢幕（全螢幕裡沒有） */
+  const moreCount = (postcard ? 0 : 1) + 1 + (full ? 0 : 1);
+  // 信紙下半截被鍵盤的圖蓋住：往下多留一段跟鍵盤一樣高的空位，滾到底時最後幾行才露得出來（明信片整張在鍵盤上面，不用；全螢幕、拿筆時沒有鍵盤）
+  const kbTail = !postcard && !full && tool !== 'pen' ? M['键盘']!.h + 10 : 0;
   const lastRef = L.refs.at(-1);
+  /** 參考的「×」：把前一張信紙收進抽屜（後端 discardRef），桌邊就不再留著。只是想讓開的話按旁邊的「收起」 */
+  const discardReference = async () => {
+    if (!lastRef || busy) return;
+    try {
+      setL(await api.discardRef(L.id, lastRef.id));
+      void app.refreshCounts();
+      app.toast(t('discardedRef'));
+    } catch (e) {
+      app.toast((e as Error).message);
+    }
+  };
   const refBody = M['参考']!.w * 0.86;
   const open = (kind: Exclude<Popup['kind'], 'msg'>) => (el: HTMLElement) => setPopup({ kind, anchor: el });
   const moreBtn = <Sprite name="更多" label={t('more')} onClick={open('more')} className={'nd-more' + (moreOutside ? '' : ' nd-more-in')} style={moreOutside ? boxStyle('更多') : undefined} />;
 
   // 還沒選過鍵盤或筆（第一次進書桌）：鍵盤和兩支筆慢慢晃、發一點藍光，並說一句要先選哪個；選了就停
-  const pickFirst = !tool && !trip && !capped;
+  const pickFirst = !tool && !trip;
 
   return (
     <Scene className="nd-desk-scene">
@@ -1027,10 +1235,16 @@ export function NewDeskPage() {
         onCompositionEnd={() => (composing.current = false)}
       >
         <Sprite name="2+-回到封面" label={t('back')} onClick={() => nav('/')} className="nd-home" style={boxStyle('2+-回到封面')} />
-        <nav className={'nd-side-controls' + (tool !== 'keyboard' ? ' nd-beside-pen' : '')}>
-          <Sprite name="钩" label={t('finish')} onClick={finish} style={boxStyle('钩')} className="nd-finish" />
-          <Sprite name="2+-语言" label={t('language')} onClick={open('language')} style={boxStyle('2+-语言')} />
-          <Sprite name="2+-设置" label={t('settings')} onClick={open('settings')} style={boxStyle('2+-设置')} />
+        {/* 右下角只留「钩」（往下放，離底邊 54，跟原來的「設定」同一條邊距）；「設定」挪到右上角，跟左上角的小房子左右對稱
+            （離右邊 49、跟小房子垂直置中）；「語言」收進「設定」裡 */}
+        <nav className="nd-side-controls">
+          <Sprite name="钩" label={t('finish')} onClick={finish} style={{ ...boxStyle('钩'), top: SCENE_H - 54 - M['钩']!.h }} className="nd-finish" />
+          <Sprite
+            name="2+-设置"
+            label={t('settings')}
+            onClick={open('settings')}
+            style={{ left: SCENE_W - 49 - M['2+-设置']!.w, top: M['2+-回到封面']!.y + (M['2+-回到封面']!.h - M['2+-设置']!.h) / 2, width: M['2+-设置']!.w, height: M['2+-设置']!.h }}
+          />
         </nav>
 
         {!postcard ? (
@@ -1051,8 +1265,8 @@ export function NewDeskPage() {
           {!postcard && !full && (
             <div className="nd-sheet-behind">
               <img src={A('信纸垫底2')} alt="" draggable={false} />
-              <img src={A('加纸-正')} alt="" draggable={false} />
-              <img className="nd-add-blue" src={A('加纸-蓝-正')} alt="" draggable={false} />
+              <img className="nd-add-paper" src={A('加纸')} alt="" draggable={false} />
+              <img className="nd-add-blue" src={A('加纸-蓝')} alt="" draggable={false} />
             </div>
           )}
           {/* 加紙（謄寫）的點擊區放在信紙上緣之上：原本大半被信紙蓋住，只剩幾個像素點得到 */}
@@ -1062,18 +1276,18 @@ export function NewDeskPage() {
             <img className="nd-paper-frame" src={A(postcard ? (full ? '明信片-全屏' : '明信片-中') : full ? '信纸-全屏' : '信纸')} alt="" draggable={false} />
             <div className="nd-paper-content">
               <div className="nd-document-scroll" ref={scrollRef}>
-                <div className="nd-doc-spacer" style={{ height: zoom * H }}>
+                <div className="nd-doc-spacer" style={{ height: zoom * H + kbTail }}>
                   <div
                     className={'nd-document' + (inking ? ' nd-inking' : '') + (vertical ? ' nd-vdoc' : '')}
                     ref={docRef}
                     style={{ height: H, transform: `scale(${zoom})` }}
                     onClick={onDocClick}
+                    onPointerDownCapture={onDocDown}
                     data-style={sheet.style}
                     data-kind={sheet.kind}
                   >
                     {bg && <img className={postcard ? 'nd-postcard-custom' : 'nd-paper-pattern nd-paper-bg'} src={bg} alt="" draggable={false} />}
                     {!postcard && pattern && <img className={pattern === '拍纸-正' ? 'nd-paper-pattern nd-paper-pad' : 'nd-paper-pattern'} src={A(pattern)} alt="" draggable={false} />}
-                    {!postcard && <img className="nd-paper-texture" src={A('纸纹通用正片叠底')} alt="" draggable={false} />}
                     <div className="nd-chars" ref={charsRef} />
                     <div className="nd-blocks" ref={blocksRef} />
                     <canvas className="nd-ink" ref={cvRef} width={DOC_W} height={H} />
@@ -1084,6 +1298,8 @@ export function NewDeskPage() {
               </div>
             </div>
             {!moreOutside && moreBtn}
+            {/* 全螢幕：退出（右）和更多（左）並排放在紙內右上角，離外框線一點距離 */}
+            {full && <Sprite name="退出全屏" label={t('exitFullscreen')} onClick={() => setFull(false)} className="nd-exit-full" />}
           </section>
         </div>
         {moreOutside && moreBtn}
@@ -1093,9 +1309,7 @@ export function NewDeskPage() {
             <Sprite name="手写-可编辑" label={t('editable')} guide={t('penEdit')} onClick={() => void choose('pen', 'editable')} className="nd-pen-edit" style={boxStyle('手写-可编辑')} selected={tool === 'pen' && mode === 'editable' && !eraser} />
             <Sprite name="手写-落子无悔" label={t('permanent')} guide={t('penLock')} onClick={() => void choose('pen', 'permanent')} className="nd-pen-lock" style={boxStyle('手写-落子无悔')} selected={tool === 'pen' && mode === 'permanent'} />
             {tool === 'pen' && mode === 'editable' && <Sprite name="橡皮" label={t('erase')} onClick={() => setEraser((v) => !v)} className="nd-eraser" style={boxStyle('橡皮')} selected={eraser} />}
-            {tool === 'pen' && <Sprite name="笔盖" label={t('finish')} onClick={(el) => finish(el, true)} className="nd-pen-cap" style={boxStyle('笔盖')} />}
-            {/* 蓋回鋼筆上的筆蓋：位置是照鋼筆的圖（筆尖在左上、筆身往右下斜約 10 度）擺的；點一下再拿起筆 */}
-            {capped && tool !== 'pen' && <Sprite name="笔盖" label={t('handwriting')} onClick={() => void choose('pen', mode ?? 'editable')} className="nd-pen-cap nd-capped" style={{ ...boxStyle('笔盖'), left: 2408, top: 712 }} />}
+            {tool === 'pen' && <Sprite name="笔盖" label={t('finish')} onClick={(el) => finish(el)} className="nd-pen-cap" style={boxStyle('笔盖')} />}
           </>
         )}
         {pickFirst && (
@@ -1133,30 +1347,34 @@ export function NewDeskPage() {
           </div>
         )}
 
+        {needMode && modeNudge && (
+          <div className="nd-nudge" role="status">
+            <img src={A('鼠标气泡-始')} alt="" />
+            <span>{modeGuide}</span>
+            <img src={A('鼠标气泡-终')} alt="" />
+          </div>
+        )}
+
         {lastRef && !full && (
           <section className={'nd-reference-layer' + (refOpen ? '' : ' nd-minimized')} style={boxStyle('参考')} aria-label={t('reference')}>
-            <img className="nd-reference-art" src={A('参考')} alt="" draggable={false} />
-            <div className="nd-reference-body">
-              <RefView sheet={lastRef} width={refBody} color={ui.color} />
+            {/* 收起時整張紙（連字、黑邊、按鈕）一起往下沉，畫面底邊以下的看不見；外層只負責裁掉畫面外的部分 */}
+            <div className="nd-reference-sheet">
+              <img className="nd-reference-art" src={A('参考')} alt="" draggable={false} />
+              <div className="nd-reference-body">
+                <RefView sheet={lastRef} width={refBody} color={ui.color} />
+              </div>
+              <button type="button" className="nd-reference-open" aria-label={t('reference')} onClick={() => setRefOpen(true)}>
+                {t('reference')}
+              </button>
+              {/* 「收起」「×」是她畫的（補充／最小化 叉.PNG），位置照圖：畫在參考紙右上角 */}
+              <Sprite name="参考-最小化" label={t('minimize')} onClick={() => setRefOpen(false)} className="nd-reference-min" style={within('参考-最小化', '参考')} />
+              <Sprite name="参考-叉" label={t('discardRef')} onClick={() => void discardReference()} className="nd-reference-close" style={within('参考-叉', '参考')} />
             </div>
-            <button type="button" className="nd-reference-open" aria-label={t('reference')} onClick={() => setRefOpen(true)}>
-              {t('reference')}
-            </button>
-            <Sprite name="叉" label={t('close')} onClick={() => setRefOpen(false)} className="nd-reference-close" />
           </section>
         )}
-        {full && <Sprite name="退出全屏" label={t('exitFullscreen')} onClick={() => setFull(false)} className="nd-exit-full" />}
       </div>
 
       {(busy || status === 'retrying') && <p className="nd-status">{status === 'retrying' && !busy ? t('retrying') : t('working')}</p>}
-      {trip && (
-        <div className="nd-lock">
-          <p>{t('onTheWay')}</p>
-          <button type="button" className="nd-text-choice nd-link" onClick={() => nav('/post')}>
-            {t('seeTrip')}
-          </button>
-        </div>
-      )}
       <input ref={fileRef} type="file" hidden onChange={(e) => onPick.current([...(e.target.files ?? [])])} />
 
       {popup?.kind === 'msg' && (
@@ -1164,18 +1382,19 @@ export function NewDeskPage() {
           <p>{t(popup.key)}</p>
         </Bubble>
       )}
-      {popup?.kind === 'language' && (
-        <Bubble anchor={popup.anchor} title={t('language')} onClose={closePopup}>
-          {LANGS.map(([v, label]) => (
-            <button key={v} type="button" className="nd-language-choice" aria-pressed={lang === v} onClick={() => setLang(v)}>
-              {label}
-            </button>
-          ))}
-        </Bubble>
-      )}
       {popup?.kind === 'settings' && (
         <Bubble anchor={popup.anchor} title={t('settings')} onClose={closePopup}>
-          <VolumeRows />
+          {langOpen ? (
+            LANGS.map(([v, label]) => (
+              <button key={v} type="button" className="nd-language-choice" aria-pressed={lang === v} onClick={() => setLang(v)}>
+                {label}
+              </button>
+            ))
+          ) : (
+            <VolumeRows />
+          )}
+          {/* 「語言」在設定裡的左下角：點一下換成語言清單，再點回音量 */}
+          <Sprite name="2+-语言" label={t('language')} onClick={() => setLangOpen((v) => !v)} className="nd-settings-language" />
         </Bubble>
       )}
       {popup?.kind === 'more' && (
@@ -1183,20 +1402,25 @@ export function NewDeskPage() {
           anchor={popup.anchor}
           title={t('more')}
           onClose={closePopup}
-          className="nd-more-bubble"
+          className={'nd-more-bubble nd-more-n' + moreCount}
+          scale={scale}
           fixed={moreOutside ? { left: rootLeft + 1850 * scale, top: rootTop + 40 * scale, transform: `scale(${scale})`, transformOrigin: 'top left' } : undefined}
         >
+          {/* 換紙（信紙才有）、上傳；全螢幕裡已經是全螢幕，不再放全螢幕的圖 */}
           <div className="nd-more-choices">
-            {!postcard && <Sprite name="更多-切换信纸_明信片" label={t('paperChoice')} onClick={() => void cyclePaper()} />}
-            <Sprite name="更多-自定义信纸_明信片" label={t('customPaper')} onClick={customPaper} />
-            <Sprite
-              name="更多-全屏"
-              label={t('fullscreen')}
-              onClick={() => {
-                setFull(true);
-                closePopup();
-              }}
-            />
+            {!postcard && <Sprite name="更多-切换信纸_明信片" label={t('paperChoice')} onClick={() => void cyclePaper()} className="nd-mc-switch" />}
+            <Sprite name="更多-自定义信纸_明信片" label={t('customPaper')} onClick={customPaper} className="nd-mc-upload" />
+            {!full && (
+              <Sprite
+                name="更多-全屏"
+                label={t('fullscreen')}
+                className="nd-mc-full"
+                onClick={() => {
+                  setFull(true);
+                  closePopup();
+                }}
+              />
+            )}
           </div>
         </Bubble>
       )}
@@ -1230,7 +1454,7 @@ export function NewDeskPage() {
         </Bubble>
       )}
       {popup?.kind === 'attach' && (
-        <Bubble anchor={popup.anchor} title={t('attach')} onClose={closePopup}>
+        <Bubble anchor={popup.anchor} title={t('attach')} onClose={closePopup} scale={scale}>
           <div className="nd-attachment-list">
             {L.attachments.map((a) => (
               <div key={a.id} className="nd-att">

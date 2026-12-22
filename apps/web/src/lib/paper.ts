@@ -252,16 +252,30 @@ export interface PaperBox {
   lh: number;
   fs: number;
 }
-const GRID_CSS: Record<'letter' | 'grid' | 'bahang' | 'postcard', PaperBox> = {
+const GRID_CSS: Record<'letter' | 'grid' | 'bahang', PaperBox> = {
   letter: { x0: 150 * IMG, y0: 265.5 * IMG, inl: 1394 * IMG, lh: 61.97 * IMG, fs: 2.6 },
   grid: { x0: 162.5 * IMG, y0: 107.1 * IMG, inl: 1370 * IMG, lh: 91.33 * IMG, fs: 2.75 },
   bahang: { x0: 1517.5 * IMG, y0: 118.5 * IMG, inl: 1987 * IMG, lh: 111.625 * IMG, fs: 3.6 },
-  postcard: { x0: 5, y0: 5, inl: 46.8, lh: 4.4, fs: 2.5 },
 };
-/** 明信片：type-layer 左邊到中間分隔線的距離（cqw）；分隔線右邊是地址、郵票 */
-const POSTCARD_DIVIDER = 50.8;
+/** 明信片整張都能寫正文（卡片高是寬的 63%）：左右上各留 5，寫到 58 */
+const CARD_INL = 90;
+const CARD_ROOM = 53;
 
-export const paperBox = (p: PaperRef): PaperBox => GRID_CSS[p.kind === 'postcard' ? 'postcard' : p.style === 'grid' ? 'grid' : p.style === 'bahang' ? 'bahang' : 'letter'];
+/**
+ * 橫書的字級＝一個全形字剛好佔兩個半格（字距就是字體本來的樣子，不用另外加字距）。
+ * 信紙與明信片都這樣算，一行的格數一樣，字就一樣大；格數在 engine 的 paperGrid，後端調整格數，這裡跟著變。
+ */
+export function paperBox(p: PaperRef): PaperBox {
+  if (p.kind === 'postcard') {
+    const g = paperGrid(p);
+    const lh = Math.min(5, CARD_ROOM / g.rows);
+    return { x0: 5, y0: 5, inl: CARD_INL, lh, fs: Math.min((2 * CARD_INL) / g.units, lh * 0.85) };
+  }
+  if (p.style === 'grid') return GRID_CSS.grid;
+  if (p.style === 'bahang') return GRID_CSS.bahang;
+  const b = GRID_CSS.letter;
+  return { ...b, fs: Math.min((2 * b.inl) / paperGrid(p).units, b.lh * 0.85) };
+}
 
 function renderGrid(tl: HTMLElement, sh: TypeSheet & { cursor: Cell }, caret: boolean, newFrom: number): void {
   const g = paperGrid(sh);
@@ -332,7 +346,7 @@ function renderGrid(tl: HTMLElement, sh: TypeSheet & { cursor: Cell }, caret: bo
 
 /**
  * 點在紙上的哪一格（給「把打字頭移過去」用）。用跟 CSS 同一組尺寸換算，順排的信紙也算得出來。
- * 回傳 'blocked'＝點在不能寫正文的地方（明信片右半邊）。
+ * 超出範圍就貼到最近的格子（明信片整張都能寫，沒有不能寫的地方；型別保留 'blocked' 是舊程式還在用）。
  */
 export function cellFromPoint(tl: HTMLElement, sh: PaperRef, x: number, y: number): Cell | 'blocked' {
   const pw = (tl.closest('.pw') as HTMLElement | null) ?? tl;
@@ -346,7 +360,6 @@ export function cellFromPoint(tl: HTMLElement, sh: PaperRef, x: number, y: numbe
   if (!g.vertical) {
     along = x - r.left + tl.scrollLeft;
     across = y - r.top + tl.scrollTop;
-    if (sh.kind === 'postcard' && along > POSTCARD_DIVIDER * cq) return 'blocked';
   } else {
     // 直書由右往左；捲動時 scrollLeft 是負的
     along = y - r.top + tl.scrollTop;

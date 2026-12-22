@@ -145,4 +145,22 @@ describe('明信片', () => {
     expect(s.box).toBe('red');
 
   });
+
+  it('地址寫在哪一面：預設還沒選；可以選這面或另一面，選了照樣寄得出去；信封類不能選', async () => {
+    const env = { fromEmail: 'zhe@example.com', toEmail: 'wen@example.org' };
+    const id = json(await t.req('POST', '/letters', me, { kind: 'postcard', env })).id;
+    await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '風景很好。' });
+    expect(json(await t.req('POST', `/letters/${id}/trip`, me, { box: 'red' })).counter.cardSide).toBeNull();
+    expect(json(await t.req('PATCH', `/letters/${id}/counter`, me, { cardSide: 'oops' })).error.code).toBe('BAD_REQUEST');
+    expect(json(await t.req('PATCH', `/letters/${id}/counter`, me, { cardSide: 'back' })).cardSide).toBe('back');
+    expect(json(await t.req('GET', `/letters/${id}/counter`, me)).cardSide).toBe('back');
+    await t.req('POST', `/letters/${id}/counter/confirm-address`, me);
+    await t.req('POST', `/letters/${id}/counter/stamp`, me, { x: 0.9, y: 0.1, r: 0 });
+    expect((await t.req('POST', `/letters/${id}/post`, me)).statusCode).toBe(201);
+
+    const id2 = json(await t.req('POST', '/letters', me, { kind: 'letter', env })).id;
+    await t.req('POST', `/letters/${id2}/sheet/chars`, me, { text: '你好。' });
+    await t.req('POST', `/letters/${id2}/trip`, me, { box: 'green' });
+    expect(json(await t.req('PATCH', `/letters/${id2}/counter`, me, { cardSide: 'back' })).error.code).toBe('INVALID_OP');
+  });
 });

@@ -108,7 +108,15 @@ export function setFetch(f: Fetch): void {
 type Body = object | FormData | undefined;
 
 export async function request<T>(method: string, path: string, body?: Body): Promise<T> {
-  const init: RequestInit = { method, credentials: 'same-origin', headers: { accept: 'application/json' } };
+  // 使用者所在時區（瀏覽器給的 IANA 名稱），後端用來算上下班、發車與假日；拿不到就不帶，由後端用預設值
+  const tz = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return '';
+    }
+  })();
+  const init: RequestInit = { method, credentials: 'same-origin', headers: { accept: 'application/json', ...(tz ? { 'x-timezone': tz } : {}) } };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) {
     init.body = JSON.stringify(body);
@@ -118,7 +126,7 @@ export async function request<T>(method: string, path: string, body?: Body): Pro
   try {
     res = await fetchImpl(API_BASE + path, init);
   } catch (e) {
-    throw new ApiError(0, 'NETWORK', '連不上伺服器，請確認網路或稍後再試。', e);
+    throw new ApiError(0, 'NETWORK', '連不上網路。檢查網路後再試一次。', e);
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -199,7 +207,11 @@ export interface CounterPatch {
   pmAttachmentId?: string | null;
   rot?: boolean;
   emode?: WriteMode;
+  cardSide?: CardSide;
 }
+
+/** 明信片的地址寫在哪一面：front＝這面、back＝另一面（空白）。對應後端 counters.card_side；後端沒有這個欄位時前端一律當作「還沒選」 */
+export type CardSide = 'front' | 'back';
 
 export type UploadPurpose = 'attachment' | 'scan' | 'bg' | 'front' | 'stamp' | 'postmark' | 'skin';
 

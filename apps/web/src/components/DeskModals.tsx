@@ -1,7 +1,8 @@
 /**
  * 書桌上的彈窗：舊信紙處理、紙本匯入的影像校正、明信片翻面、附件。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { mountCardArt, slowSkin } from '../lib/art.ts';
 import { DEFAULT_SCAN, drawScan, type ScanState } from '../lib/image.ts';
 import { type PaperEnv, type ViewSheet } from '../lib/paper.ts';
 import { discardMotion } from '../lib/wastepaper.ts';
@@ -113,10 +114,21 @@ export function ScanEditor({ img, onOk }: { img: HTMLCanvasElement; onOk: (out: 
 }
 
 /** 明信片：正面圖片與背面（信紙）翻來翻去 */
-export function FlipCard({ front, sheet, env, title = '明信片' }: { front: string | null; sheet: ViewSheet; env: PaperEnv; title?: string }) {
-  const [flipped, setFlipped] = useState(false);
+/** 手繪版的明信片面：白底＋她畫的 明信片-中 描邊＋左半的字（blank＝只有描邊，裡面空白）。跟櫃檯、收信頁上的是同一套 */
+function CardArt({ sheet, width, blank }: { sheet: ViewSheet; width: number; blank: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) mountCardArt(ref.current, sheet, width, blank);
+  }, [sheet, width, blank]);
+  return <div ref={ref} className="cf-box" style={{ width, height: Math.round((width * 862) / 1368) }} />;
+}
+
+export function FlipCard({ front, sheet, env, title = '明信片', startOnSheet = false }: { front: string | null; sheet: ViewSheet; env: PaperEnv; title?: string; startOnSheet?: boolean }) {
+  // startOnSheet：地址寫在另一面的明信片，收信頁上看到的是空白那面，翻過來才是信
+  const [flipped, setFlipped] = useState(startOnSheet);
   const W = Math.min(560, innerWidth - 80),
-    H = Math.round((W * 2) / 3);
+    art = slowSkin(),
+    H = art ? Math.round((W * 862) / 1368) : Math.round((W * 2) / 3);
   return (
     <>
       <div className="mhead">
@@ -127,16 +139,15 @@ export function FlipCard({ front, sheet, env, title = '明信片' }: { front: st
       </div>
       <div className={'flipcard' + (flipped ? ' flipped' : '')} style={{ width: W }}>
         <div className="in" style={{ height: H }}>
-          <div className="sidef" style={{ height: H, backgroundImage: front ? `url(${front})` : undefined }}>
-            {front ? null : (
-              <span className="hint" style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
-                （正面沒有圖片）
-              </span>
-            )}
-          </div>
-          <div className="sideb">
-            <SheetThumb sheet={sheet} width={W} env={env} />
-          </div>
+          {/* 沒有正面圖片的時候，這一面是空白的（跟明信片同樣的外框） */}
+          {art && !front ? (
+            <div className="sidef cf-side">
+              <CardArt sheet={sheet} width={W} blank />
+            </div>
+          ) : (
+            <div className="sidef" style={{ height: H, backgroundImage: front ? `url(${front})` : undefined, backgroundColor: front ? undefined : '#fff' }} />
+          )}
+          <div className="sideb">{art ? <CardArt sheet={sheet} width={W} blank={false} /> : <SheetThumb sheet={sheet} width={W} env={env} />}</div>
         </div>
       </div>
       <div className="mfoot">

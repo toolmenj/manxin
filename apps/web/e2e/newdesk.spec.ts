@@ -9,6 +9,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const API = 'http://127.0.0.1:3000';
+/** 紙上的字：中文一格一個 .nd-c；連在一起的英數字畫成一串，每個字是 .nd-rc */
+const INK = '.nd-paper :is(.nd-c, .nd-rc)';
 
 type Sheet = { style: string; mode: string; chars: { c: string; p?: [number, number]; m: { t: string }[] }[]; strokes: { color: string; pts: number[][] }[] };
 type Letter = { sheet: Sheet; refs: Sheet[]; attachments: unknown[] };
@@ -28,11 +30,11 @@ async function openDeskAsGuest(page: Page) {
 async function loginHere(page: Page, email: string, landing: string) {
   await page.getByLabel('電子信箱').fill(email);
   await page.getByRole('button', { name: '寄登入信' }).click();
-  await expect(page.getByText('登入信寄到')).toBeVisible();
+  await expect(page.getByText('登入連結已寄到')).toBeVisible();
   const r = await (await page.request.get(`${API}/dev/outbox?to=${encodeURIComponent(email)}`)).json();
   const token = r.mails.find((m: { meta: { kind: string } }) => m.meta.kind === 'login').meta.token;
   await page.goto('/login?token=' + token);
-  await page.getByRole('button', { name: '登入如今也慢' }).click();
+  await page.locator('#loginConfirm').click();
   await page.waitForURL('**' + landing);
 }
 
@@ -67,20 +69,20 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Control+z');
   // 退格、復原都沒有用：七個字都還在紙上；這時還留在瀏覽器，後端是空的
-  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(7);
+  await expect(page.locator(INK)).toHaveCount(7);
   expect(textOf((await current(page)).sheet)).toBe('');
 
   // 那顆鍵隨時可以切：切到可編輯，剛才落子無悔打的字變成可以改的文字塊
   await page.locator('.nd-keyboard-mode-hit').click();
   expect(await mode(page)).toBe('editable');
   await expect(page.locator('.nd-type-block')).toHaveValue('落子無悔abc');
-  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(0);
+  await expect(page.locator(INK)).toHaveCount(0);
   // 再切回落子無悔：字落回原來的格子，重新整理也還在
   await page.locator('.nd-keyboard-mode-hit').click();
   expect(await mode(page)).toBe('permanent');
-  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(7);
+  await expect(page.locator(INK)).toHaveCount(7);
   await page.reload();
-  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(7);
+  await expect(page.locator(INK)).toHaveCount(7);
   expect(textOf((await current(page)).sheet)).toBe('');
 
   /* ---- 劃線塗改：記成單橫線，字還在 ---- */
@@ -108,7 +110,7 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   /* ---- 謄寫：舊的變參考，新的是空白 ---- */
   await page.locator('.nd-add').click();
   await page.locator('.nd-confirm').click();
-  await expect(page.locator('.nd-reference-layer .nd-c')).toHaveCount(7);
+  await expect(page.locator('.nd-reference-layer :is(.nd-c, .nd-rc)')).toHaveCount(7);
   let L = await current(page);
   // 謄寫的時候才一次寫進後端：字、落點、劃線、筆畫都在
   expect(textOf(L.refs[0]!)).toBe('落子無悔abc');
@@ -146,7 +148,7 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   // 暫時帳號：這時才要登入。信已經在後端了
   await page.waitForURL('**/login**');
   expect(new URL(page.url()).searchParams.get('next')).toBe('/post');
-  await expect(page.getByText('剛才寫的信會留著')).toBeVisible();
+  await expect(page.getByText('剛寫的信會保留')).toBeVisible();
   L = await current(page);
   expect(textOf(L.sheet)).toBe('可以改的草稿');
   expect(L.sheet.chars.every((x) => !!x.p)).toBe(true);
@@ -158,15 +160,16 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   expect(me.user.guest).toBeUndefined();
   L = await current(page);
   expect(textOf(L.sheet)).toBe('可以改的草稿');
-  expect(textOf(L.refs[0]!)).toBe('落子無悔abc'); // 謄寫前的那張也跟著過來
+  // 謄寫前的那張也跟著過來；到了櫃台就由後端收進抽屜（D-076）
+  await expect.poll(async () => (await page.request.get('/api/tomb')).text()).toContain('落');
   expect((await page.request.get('/api/shipments')).status()).toBe(200);
   await expect(page.locator('#v-post')).not.toContainText('先登入');
 
   // 回書桌：已經是落子無悔，字還在
   await page.goto('/desk');
-  await expect(page.locator('.nd-paper .nd-c')).toHaveCount(6);
+  await expect(page.locator(INK)).toHaveCount(6);
   // 結束書寫之後就寫定了：切不回可編輯
   await page.locator('.nd-keyboard-mode-hit').click();
-  await expect(page.locator('.nd-bubble')).toContainText('已經寫定了');
+  await expect(page.locator('.nd-bubble')).toContainText('這張寫完了，不能再改');
   expect(await mode(page)).toBe('permanent');
 });

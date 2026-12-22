@@ -57,6 +57,13 @@
       "when": 1795597865867,
       "tag": "0007_guest_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795684265867,
+      "tag": "0008_card_side",
+      "breakpoints": true
     }
   ]
 }

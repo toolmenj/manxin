@@ -62,7 +62,8 @@ async function receiveDTO(ctx: Ctx, db: Db, s: ShipmentRow, token: string): Prom
   // D-028：信封上的字用寄出時信紙的字型（快照在 pkg.efont）；自訂字型附上用開信連結讀檔的網址
   const efont = pkg.efont || 'kai';
   const efid = customFontId(efont);
-  const pk = { ...pkg, efont, efontUrl: efid ? recvFontUrl(token, efid) : null };
+  // 舊的寄出快照沒有 cardSide（明信片地址寫在同一面）：補成 null
+  const pk = { ...pkg, cardSide: pkg.cardSide ?? null, efont, efontUrl: efid ? recvFontUrl(token, efid) : null };
   // 只回現在用得到的欄位（舊資料裡的 method、torn、pieces… 不外流）
   const rv: RecvState = { entered: !!recv.entered, opened: !!recv.opened, collected: !!recv.collected, stampTaken: !!recv.stampTaken, waxTaken: !!recv.waxTaken };
   return { no: s.no, fromName: env.fromName, office: s.office, sentAt: s.sentAt.getTime(), pkg: pk, recv: rv, letter, attachments: atts };

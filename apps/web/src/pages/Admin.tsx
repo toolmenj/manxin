@@ -10,7 +10,7 @@ import { fmt } from '../lib/time.ts';
 import { useApp } from '../state/app.tsx';
 
 const LETTER = { drafting: '書桌上', shelved: '先放著', sent: '已寄出' } as Record<string, string>;
-const JOB = { pending: '待執行', done: '完成', skipped: '略過', failed: '失敗' } as Record<string, string>;
+const JOB = { pending: '待執行', done: '完成', skipped: '略過', failed: '沒成功' } as Record<string, string>;
 const MAIL = { pending: '待寄', sending: '寄送中', sent: '已寄出', failed: '放棄' } as Record<string, string>;
 const KIND = {
   deliver: '送達通知',
@@ -77,7 +77,7 @@ export function AdminPage() {
     return () => clearInterval(t);
   }, [app.admin, load]);
 
-  if (!app.admin) return <Empty title="這裡什麼都沒有" />;
+  if (!app.admin) return <Empty title="這裡沒有內容" />;
   if (err) return <p className="hint">讀不到管理資料：{err}</p>;
   if (!s || !f) return <p className="hint">讀取中…</p>;
 
@@ -109,7 +109,7 @@ export function AdminPage() {
       <div className="tomb-head">
         <h2 className="h2">管理</h2>
         <p className="hint">
-          只有數字、狀態與使用者名單，看不到信件內容。服務狀態與 log 請看 KubeSphere。更新時間 {fmt(s.serverTime)}
+          只有數字、狀態與使用者名單，看不到信件內容。服務狀態和 log 去 KubeSphere 看。更新時間 {fmt(s.serverTime)}
         </p>
       </div>
 
@@ -255,7 +255,7 @@ export function AdminPage() {
       </div>
 
       <div className="section">
-        <span className="label">寄信失敗或重試中・{f.mails.length}</span>
+        <span className="label">沒寄出或重試中・{f.mails.length}</span>
         {!f.mails.length ? (
           <p className="hint">沒有。</p>
         ) : (
@@ -293,7 +293,7 @@ export function AdminPage() {
       </div>
 
       <div className="section">
-        <span className="label">排程失敗或重試中・{f.jobs.length}</span>
+        <span className="label">沒執行或重試中・{f.jobs.length}</span>
         {!f.jobs.length ? (
           <p className="hint">沒有。</p>
         ) : (

@@ -7,6 +7,7 @@
  * 找不到（地址沒寫縣市、寄到國外）就不畫島，只畫一條示意的路線。
  */
 import type { ShipState } from '@manxin/shared';
+import { TE } from '../newdesk/i18n.ts';
 
 /** 經度、緯度 */
 type LL = [number, number];
@@ -170,7 +171,7 @@ export function TrackMap({ stops, reached, state, label }: { stops: string[]; re
       <figcaption className="tm-stops">
         {stops.map((s, i) => (
           <span key={i} className={i <= reached || arrived ? 'tm-passed' : ''}>
-            {s}
+            {TE(s)}
           </span>
         ))}
       </figcaption>

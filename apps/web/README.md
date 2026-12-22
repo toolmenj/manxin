@@ -42,7 +42,7 @@ src/
     wastepaper.ts      廢紙的樣子（紙球、對摺、平放）與攤開的皺痕
     typewriter.ts      古董打字機外觀與聲音（鍵盤輸入、拼音鍵盤）
     map.ts             郵局示意地圖與腳印
-    time.ts            臺北時間、民國紀年的顯示（不計算任何物流時間）
+    time.ts            使用者所在時區、公曆紀年的顯示（不計算任何物流時間）
     prefs.ts           個人偏好（年代風格、書桌…存 localStorage）
   pages/               首頁、書桌、郵局（出發前／櫃台）、追蹤、收信、開信（/r/:token）、收藏、字紙冢、登入、本機信箱
   styles/prototype.css 原型的 CSS 整份照搬（之後再逐步拆）

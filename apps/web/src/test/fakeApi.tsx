@@ -121,7 +121,7 @@ export function counterOf(o: Partial<CounterDTO> = {}): CounterDTO {
     emode: 'type',
     missing: ['ADDRESS', 'INSERT', 'STAMP'],
     ...o,
-  };
+  } as CounterDTO; // cardSide 欄位可有可無（後端參考補丁才有），所以用型別斷言
 }
 
 export function renderPage(ui: ReactNode, path = '/', pattern = path, user: UserDTO | null = USER) {

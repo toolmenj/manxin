@@ -9,9 +9,9 @@ import type { Era } from './time.ts';
 
 export const letterHas = (L: LetterDTO): boolean => hasContent(L.sheet) || L.refs.length > 0 || L.attachments.length > 0;
 
-/** 依年代風格決定新信紙的預設樣子（原型 setEra） */
+/** 依年代風格決定新信紙的預設樣子（原型 setEra）。公元的新信紙預設字型是宋體（後端代號 ming） */
 export function eraDefaults(era: Era): { style?: 'bahang'; font?: string } {
-  return era === 'minguo' ? { style: 'bahang', font: 'lead' } : {};
+  return era === 'minguo' ? { style: 'bahang', font: 'lead' } : { font: 'ming' };
 }
 
 export function pickCurrent(letters: LetterDTO[]): LetterDTO | null {

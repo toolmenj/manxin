@@ -98,7 +98,7 @@ describe('移動打字頭（POST /sheet/moves）', () => {
 });
 
 describe('明信片的可寫區域', () => {
-  it('打字：正文只在左半邊，右半邊（地址、郵票）移不過去，寫到行尾自動換行', async () => {
+  it('打字：超出一行的格數移不過去，寫到行尾自動換行', async () => {
     const id = await newLetter({ kind: 'postcard' });
     let r = await t.req('POST', `/letters/${id}/sheet/moves`, me, { at: [0, 40] });
     expect(r.statusCode).toBe(422);
@@ -109,14 +109,14 @@ describe('明信片的可寫區域', () => {
     expect(s.chars.map((c) => `${c.c}${c.p}`)).toEqual(['一0,34', '二1,0']);
   });
 
-  it('手寫：右半邊的筆畫 422 STROKE_OUT_OF_AREA，左半邊可以', async () => {
+  it('手寫：整張卡片都能畫，畫出卡片外 422 STROKE_OUT_OF_AREA', async () => {
     const id = await newLetter({ kind: 'postcard', mode: 'hand' });
-    const st = (x: number) => ({ stroke: { pen: 'ball', color: '#1A1A1A', pts: [[0.1, 0.1, 0.5], [x, 0.2, 0.5]] } });
+    const st = (x: number, y = 0.2) => ({ stroke: { pen: 'ball', color: '#1A1A1A', pts: [[0.1, 0.1, 0.5], [x, y, 0.5]] } });
     let r = await t.req('POST', `/letters/${id}/sheet/strokes`, me, st(0.8));
+    expect(r.statusCode).toBe(201);
+    r = await t.req('POST', `/letters/${id}/sheet/strokes`, me, st(0.8, 0.9));
     expect(r.statusCode).toBe(422);
     expect(json(r).error.details.reason).toBe('STROKE_OUT_OF_AREA');
-    r = await t.req('POST', `/letters/${id}/sheet/strokes`, me, st(0.5));
-    expect(r.statusCode).toBe(201);
   });
 });
 

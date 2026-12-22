@@ -8,7 +8,7 @@
  *   （稿紙與八行箋一律一字一格）。
  *
  * 格位規則（前後端共用，結果必須一樣）：
- * - 打字頭只能停在「可寫區域」裡的空格（paperGrid）；明信片右半邊（地址、郵票）不在可寫區域裡。
+ * - 打字頭只能停在「可寫區域」裡的空格（paperGrid）；明信片整張都能寫，地址另外寫。
  * - 不能疊打：要落字的格子已經有字，就往後跳到下一個空格；一行放不下就換到下一行開頭。
  * - 空白（半形、全形空白、Tab）只推打字頭，不佔格子。換行回到下一行開頭。
  * - 字落到最後一行之後＝紙寫滿了（SHEET_FULL）。
@@ -106,15 +106,12 @@ export interface HandArea {
   y1: number;
 }
 
-/** 明信片背面：左半邊寫正文，右半邊是收件人地址與郵票（正文的界線，以紙寬為 1） */
-export const POSTCARD_BODY_X = 0.55;
-
 /**
  * 各種紙的可寫區域。2026-11-26 起行數、格數照組員手繪的信紙圖（D-061），位置在前端 paper.ts 的 paperBox：
  * - 信紙（橫線、空白、自訂圖樣）：27 字 × 30 行（圖上 30 條橫線）
  * - 稿紙：20 × 22 格
  * - 直式紙（原八行箋）：12 直行，一行 28 字
- * - 明信片：只有左邊 52%（46.8cqw）的正文區，18 字 × 12 行；右半邊不在可寫區域
+ * - 明信片：整張卡片都能寫，18 字 × 12 行；地址另外寫，不算正文
  */
 export function paperGrid(p: PaperRef): PaperGrid {
   if (p.kind === 'postcard') return { units: 36, rows: 12, maxRows: 12, vertical: false, half: true };
@@ -124,7 +121,7 @@ export function paperGrid(p: PaperRef): PaperGrid {
 }
 
 export function handArea(p: PaperRef): HandArea {
-  if (p.kind === 'postcard') return { x0: -0.1, x1: POSTCARD_BODY_X, y0: -0.1, y1: 0.7 };
+  if (p.kind === 'postcard') return { x0: -0.1, x1: 1.1, y0: -0.1, y1: 0.7 }; // 整張卡片都能寫
   return { x0: -0.1, x1: 1.1, y0: -0.1, y1: 2 };
 }
 

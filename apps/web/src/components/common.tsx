@@ -17,6 +17,18 @@ export function useNow(ms = 1000): number {
   return t;
 }
 
+/** 跳在最上層的視窗的四層：白底、內容（太多就在裡面捲）、折痕、鉛筆線。大小與畫法都在 skin-slow.css 的 .win */
+export function WinFrame({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <i className="win-bg" aria-hidden="true" />
+      <div className="win-in">{children}</div>
+      <i className="win-fold" aria-hidden="true" />
+      <i className="win-line" aria-hidden="true" />
+    </>
+  );
+}
+
 export function Modal() {
   const { modal, closeModal } = useApp();
   useEffect(() => {
@@ -37,8 +49,8 @@ export function Modal() {
         if (modal.dismissable !== false && (t.id === 'modal' || t.closest('[data-close]'))) closeModal();
       }}
     >
-      <div className="mbox settle" id="mbox" role="dialog" aria-modal="true" key={modal.id}>
-        {modal.content}
+      <div className={'mbox settle' + (modal.win ? ' win' : '')} id="mbox" role="dialog" aria-modal="true" key={modal.id}>
+        {modal.win ? <WinFrame>{modal.content}</WinFrame> : modal.content}
       </div>
     </div>
   );

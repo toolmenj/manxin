@@ -9,7 +9,9 @@
 .nd *,.nd *::before,.nd *::after{box-sizing:border-box}
 .nd button,.nd input,.nd textarea,.nd select{font:inherit;color:inherit}
 .nd button{border:0;background:none;padding:0;margin:0;cursor:pointer;border-radius:0;box-shadow:none;min-height:0}
-.nd button:focus-visible,.nd input:focus-visible{outline:2px dashed #6c78b4;outline-offset:4px}
+/* 鍵盤聚焦的虛線框：有手繪圖的按鈕（.nd-object）不畫，改用她畫的藍色選中圖（見下面 .nd-blue）；還沒畫圖的頁面（一般按鈕、輸入框）維持原樣 */
+.nd button:not(.nd-object):focus-visible,.nd input:focus-visible{outline:2px dashed #6c78b4;outline-offset:4px}
+:root[data-skin] .nd .nd-object:focus-visible{outline:none}
 .nd img{-webkit-user-drag:none;user-select:none}
 /* 落子無悔：整個新畫面不能選字，長按也不會跳出「拷貝／查詢」選單。輸入框要留著才能打字（複製貼上在 Desk.tsx 擋） */
 .nd,.nd *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -23,13 +25,12 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 .nd-object{position:absolute;z-index:8}
 .nd-object img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;max-width:none}
 .nd-object .nd-blue{position:absolute;inset:0;opacity:0}
-.nd-object:hover .nd-blue,.nd-object.nd-selected .nd-blue{opacity:1}
-.nd-object:has(.nd-blue):hover .nd-base,.nd-object.nd-selected:has(.nd-blue) .nd-base{opacity:0}
+.nd-object:hover .nd-blue,.nd-object:focus-visible .nd-blue,.nd-object.nd-selected .nd-blue{opacity:1}
+.nd-object:has(.nd-blue):hover .nd-base,.nd-object:has(.nd-blue):focus-visible .nd-base,.nd-object.nd-selected:has(.nd-blue) .nd-base{opacity:0}
 .nd-hit{position:absolute;z-index:9}
 
 /* ---------- 封面 ---------- */
 .nd-cover-stage{position:absolute;width:2717px;height:1698px;transform-origin:0 0}
-.nd .nd-cover-label{background:#eef0fb;font-size:54px;transform:rotate(3deg);color:#4b5598}
 .nd-cover-compact{display:none;position:absolute;left:5%;bottom:3%;z-index:20;gap:10px}
 .nd-cover-compact button{display:flex;align-items:center;gap:8px;text-align:left;font-size:20px;min-height:40px;color:#555eaa}
 .nd-cover-compact img{width:30px;height:30px;object-fit:contain}
@@ -43,7 +44,7 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 .nd-sitenav .nd-n{margin-left:3px;font-size:13px;color:#8f3443}
 
 /* ---------- 氣泡彈窗 ---------- */
-.nd-bubble{position:fixed;z-index:100;max-width:calc(100vw - 28px);width:max-content;padding:13px 15px 18px;isolation:isolate;background:white;border:18px solid transparent;box-shadow:0 6px 16px #2636540b;font-size:17px;line-height:1.5}
+.nd-bubble{position:fixed;z-index:100;max-width:calc(100vw - 28px);width:max-content;padding:13px 15px 18px;isolation:isolate;border:18px solid transparent;font-size:17px;line-height:1.5}
 .nd-bubble::before,.nd-bubble::after{content:'';position:absolute;inset:-18px;pointer-events:none;border:18px solid transparent;z-index:-1}
 .nd-bubble::before{border-image:url('/newart/大气泡中间.png') 34 fill stretch}
 .nd-bubble::after{border-image:url('/newart/大气泡四角.png') 34 34 40 34 fill stretch}
@@ -53,15 +54,15 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 .nd-bubble .nd-object{position:relative;width:38px;height:38px;flex-shrink:0}
 .nd-bubble .nd-language-choice{display:block;width:210px;padding:7px 12px;margin:4px 0;background:url('/newart/语言-单行.png') center/100% 75% no-repeat;text-align:left}
 .nd-bubble .nd-language-choice[aria-pressed=true]{color:#6072bf}
-.nd-volume-row{width:min(260px,65vw);display:grid;grid-template-columns:50px 1fr;gap:16px;align-items:center;margin:12px 0 20px}
+.nd-volume-row{width:min(260px,65vw);display:grid;grid-template-columns:minmax(50px,max-content) 1fr;gap:16px;align-items:center;margin:12px 0 20px}
+.nd-volume-row>span{white-space:nowrap}
 .nd-volume-row input{appearance:none;-webkit-appearance:none;background:url('/newart/滑条-单行.png') center/100% 70% no-repeat;height:30px;width:100%;margin:0;border:0;padding:0}
 .nd-volume-row input::-webkit-slider-thumb{-webkit-appearance:none;background:url('/newart/滑块.png') center/contain no-repeat;width:25px;height:25px;border:0}
 .nd-volume-row input::-moz-range-thumb{background:url('/newart/滑块.png') center/contain no-repeat;width:25px;height:25px;border:0}
 .nd-text-choice{display:block;padding:7px 8px;font-size:17px;text-align:left}
 .nd-text-choice:hover,.nd-text-choice[aria-expanded=true]{color:#6072bf}
-.nd-drawer{width:min(300px,72vw)}
-/* 抽屜（組員畫的，2026-12-06）：整個畫面蓋一層白，抽屜的圖置中，信的清單在右邊（直的畫面在下面） */
-.nd-drawer-scene{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;animation:nd-drawer-in .7s cubic-bezier(.2,.7,.2,1)}
+/* 抽屜（組員畫的）：整個畫面蓋一層白，2717 × 1698 的畫面等比縮放置中，圖與東西全照原始座標；沒有清單視窗 */
+.nd-drawer-scene{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:#fff;animation:nd-drawer-in .7s cubic-bezier(.2,.7,.2,1)}
 @keyframes nd-drawer-in{from{opacity:0}to{opacity:1}}
 .nd-drawer-stage{position:relative;flex:none;animation:nd-drawer-pull .9s cubic-bezier(.2,.7,.2,1)}
 @keyframes nd-drawer-pull{from{transform:translateY(-7%)}to{transform:none}}
@@ -72,28 +73,45 @@ body:has(.nd)::before,body:has(.nd)::after{display:none}
 .nd-drawer-zoom{transform-origin:0 0;display:flex;align-items:flex-end;justify-content:center}
 .nd-drawer-item .titem{width:auto}
 .nd-drawer-item .tag{display:none}
+/* 抽屜裡的小東西不再自己歪一個角度：斜度由抽屜圖的透視決定（newdesk/Drawer.tsx） */
+.nd-drawer-item .titem{--tilt:0deg!important}
 .nd-drawer-item [role=button]{cursor:pointer}
-.nd-drawer-h{margin:0 26px 2px 0;font-size:22px}
-.nd-drawer-sub{display:block;margin:12px 0 2px;font-size:15px;color:#555b78}
+/* 抽屜裡的舊信紙：跟書桌上的信紙是同一套（白底、她畫的黑色外框、框裡的字），不加陰影。
+   書桌上的《信纸》只畫了上、左、右三條邊（1775 × 1521，信紙往下延伸出畫面），抽屜裡要整張信紙（3:4，跟信紙本身同比例）收進去，
+   所以用她畫的線拼成封閉的矩形框，全部是她的圖搬過來、沒有新畫的線：
+   1. 左右兩邊 = 原圖第 300~1090 列那一段（.ds-ext）接在原圖下面，往右挪 87px 讓線接得上（線的斜度 0.0713）；
+   2. 下邊 = 原圖上邊那一段線（x 150~1640、y 0~140）搬下來，橫向拉到左右兩邊之間（x 174~1808），斜度和上邊一致（.ds-bottom）；
+   3. 下邊以下（含左右邊多出來的一截）用 clip-path 切掉。 */
+.nd-drawer-item .flat2{box-shadow:none}
+.nd-drawer-item .ds{position:relative;width:1830px;height:2330px;isolation:isolate;clip-path:polygon(0 0,1830px 0,1830px 2206px,0 2333px)}
+.nd-drawer-item .ds-white,.nd-drawer-item .ds-frame{position:absolute;left:0;top:0;width:1775px;height:1521px;background-size:1775px 1521px;background-repeat:no-repeat;pointer-events:none}
+.nd-drawer-item .ds-white{background-image:url('/newart/信纸垫底-标准.png');z-index:-1}
+.nd-drawer-item .ds-frame{background-image:url('/newart/信纸.png')}
+.nd-drawer-item .ds-ext{left:87px;top:1521px;height:790px;background-position:0 -300px}
+.nd-drawer-item .ds-bottom{position:absolute;left:150px;top:2186px;width:1490px;height:140px;background:url('/newart/信纸.png') -150px 0 no-repeat;transform-origin:0 0;transform:translateX(24px) scaleX(1.0966);pointer-events:none}
+.nd-drawer-item .ds-content{position:absolute;left:46.2px;top:138.4px;width:1597px;height:2150px;overflow:hidden;clip-path:inset(0);background:white;transform:rotate(-3.9deg);transform-origin:top left}
+.nd-drawer-item .ds .paper[data-kind="letter"]:is([data-style="lined"],[data-style="grid"],[data-style="bahang"]){aspect-ratio:1698/2264}
+.nd-drawer-item .ds .paper{box-shadow:none}
 .nd-drawer-env{display:block;width:100%;height:100%;padding:0;transition:transform .5s cubic-bezier(.2,.7,.2,1),filter .5s}
 .nd-drawer-env img{display:block;width:100%;height:100%;pointer-events:none}
+.nd-drawer-cardface{pointer-events:none;text-align:left}
 .nd-drawer-env:hover,.nd-drawer-env:focus-visible,.nd-drawer-env.nd-selected{transform:translateY(-26px) rotate(-1.2deg);filter:drop-shadow(0 22px 14px #26365430)}
-.nd-drawer-panel{position:relative;flex:none;align-self:flex-start;margin-top:max(14px,5vh);max-height:86dvh;overflow:auto;scrollbar-width:thin;padding:16px 18px 18px;background:url('/newart/窗口垫底.png') center/100% 100% no-repeat;border:9px solid transparent;border-image:url('/newart/窗口.png') 44 fill stretch;font-size:17px;z-index:3}
-.nd-drawer-panel p{margin:6px 0 12px;white-space:pre-line}
-.nd-drawer-panel>.nd-object.nd-drawer-close{position:absolute;right:0;top:0;width:max(18px,calc(var(--nd-u) * 49));height:auto;aspect-ratio:49/47}
-@media(max-aspect-ratio:11/10){.nd-drawer-scene{flex-direction:column;justify-content:flex-start;padding-top:8px}.nd-drawer-panel{align-self:center;margin-top:0;max-height:44dvh;width:min(340px,92vw)}}
-.nd-drawer .nd-drawer-view{margin:4px 0 12px;display:flex;justify-content:center}
-.nd-drawer .nd-note{font-size:14px;font-weight:400;color:#555b78}
 .nd-link{color:#555eaa;border-bottom:1px dashed #8a91c1!important}
 
 /* ---------- 手繪滑鼠與說明氣泡 ---------- */
 .nd-cursor{position:fixed;left:0;top:0;width:24px;height:41px;pointer-events:none;z-index:1000;display:none}
 .nd-cursor>img{width:100%;height:100%;display:block}
 .nd-guide{position:absolute;bottom:63px;left:-5px;display:none;align-items:stretch;white-space:pre;height:32px}
-.nd-guide img:first-child{width:23px;height:39px}
-.nd-guide img:last-child{width:13px;height:32px}
-.nd-guide span{background:url('/newart/鼠标气泡-中.png') center/100% 32px;padding:6px 3px;font-size:14px;line-height:20px;color:#333}
+/* 三段圖（始 44×74、中 82×59、終 25×61）用同一個縮放 32/59，頂邊對齊（終比中高出 1，所以往上提 .54px）；
+   中間那段左右各蓋進兩端 .4px，免得小數像素的縫露出底色。以前三段各用各的比例，中段比兩端高出不到 1px，在深色背景上就是一圈白邊 */
+.nd-guide img:first-child{width:23.87px;height:40.14px}
+.nd-guide img:last-child{width:13.56px;height:33.08px;margin-top:-.54px}
+.nd-guide span{background:url('/newart/鼠标气泡-中.png') center/100% 32px;padding:6px 3px;font-size:14px;line-height:20px;color:#333;margin:0 -1px;position:relative;z-index:1}
 
 @media(max-width:600px){.nd-bubble{font-size:16px;padding:9px 8px 14px;border-width:16px}.nd-bubble::before,.nd-bubble::after{inset:-16px;border-width:16px}}
 @media(pointer:coarse){.nd-cursor{display:none!important}.nd.nd-custom,.nd.nd-custom *{cursor:auto!important}.nd-bubble>.nd-object.nd-bubble-close{width:max(30px,calc(var(--nd-u) * 49));right:-10px;top:-10px}.nd-cover-accessory{display:none}}
 @media(prefers-reduced-motion:reduce){.nd *{transition:none!important}}
+
+/* 換頁前先載好這一頁的圖（newdesk/preload.ts）：第一次進站只有白底與頂上一條細進度線；載的時候游標變成等待 */
+.nd-boot{position:fixed;inset:0;z-index:5;background:#fff;cursor:progress}
+.nd-loadbar{position:fixed;left:0;top:0;height:3px;background:#6072bf;transition:width .25s ease;z-index:2000;pointer-events:none}

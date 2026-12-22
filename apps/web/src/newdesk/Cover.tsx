@@ -1,7 +1,7 @@
 /**
  * 新封面（組員手繪）：寫信、抽屜、語言、設定。
- * 「寫信」沒登入時先帶去信箱登入；「抽屜」就是字紙冢（/tomb，抽屜畫面在 Drawer.tsx）。
- * 其他頁面（收信、追蹤、郵局…）新美術還沒畫，先用右上角的文字入口連到原本的頁面。
+ * 「寫信」不用先登入（D-056）；「抽屜」是唯一的抽屜（/drawer：舊信紙、未寄出的信、收到的信、郵票與火漆都在裡面，抽屜畫面在 Drawer.tsx）。
+ * 右上角的文字入口只留 tr3.0 裡真的存在的去處：收信、追蹤、帳號。郵局（去郵局那一趟）已在 D-076 拿掉，收藏與字紙冢併進抽屜。
  */
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -38,10 +38,9 @@ export function CoverPage() {
   // 不用先登入（D-056）：沒登入的人進書桌會拿到暫時帳號，寫完要去郵局時才登入
   const write = () => nav('/desk');
   // 抽屜就是字紙冢（沒登入的話那一頁會先請你登入）
-  const act = (k: PopupKind | 'write' | 'drawer', el: HTMLElement) => (k === 'write' ? write() : k === 'drawer' ? nav('/tomb') : setPopup({ kind: k, anchor: el }));
-  // 封面圖上的字有繁中、簡中、英文三個版本（繁中那張是整個畫面的大小）；日文用文字蓋在上面
-  const labelled = lang === 'ja';
-  const cover = lang === 'en' ? '封面-英' : lang === 'zh-TW' ? '封面-繁' : '封面-简';
+  const act = (k: PopupKind | 'write' | 'drawer', el: HTMLElement) => (k === 'write' ? write() : k === 'drawer' ? nav('/drawer') : setPopup({ kind: k, anchor: el }));
+  // 封面圖上的字有繁中、簡中、英文、日文四個版本（手寫的）
+  const cover = lang === 'en' ? '封面-英' : lang === 'ja' ? '封面-日' : lang === 'zh-TW' ? '封面-繁' : '封面-简';
   const n = app.counts;
 
   return (
@@ -53,13 +52,12 @@ export function CoverPage() {
           <button
             key={k}
             type="button"
-            className={'nd-hit' + (k === 'language' || k === 'settings' ? ' nd-cover-aux' : '') + (labelled ? ' nd-cover-label' : '')}
+            className={'nd-hit' + (k === 'language' || k === 'settings' ? ' nd-cover-aux' : '')}
             aria-label={t(k)}
             data-act={k}
             style={{ left: x, top: y, width: w, height: h }}
             onClick={(e) => act(k, e.currentTarget)}
           >
-            {labelled ? t(k) : null}
           </button>
         ))}
       </div>
@@ -83,9 +81,6 @@ export function CoverPage() {
           [
             ['inbox', '/inbox', n.inbox],
             ['track', '/track', n.track],
-            ['postOffice', '/post', 0],
-            ['collection', '/coll', 0],
-            ['grave', '/tomb', 0],
           ] as const
         ).map(([k, path, num]) => (
           <button key={k} type="button" data-nav={k} onClick={() => nav(path)}>

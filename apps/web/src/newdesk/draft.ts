@@ -11,7 +11,12 @@ export interface Block {
   id: string;
   x: number;
   y: number;
+  /** 框裡的字（含一行放不下時自動換的行） */
   text: string;
+  /** text 裡哪些換行是自動換的（拉寬時要接回去），沒有＝都是使用者自己按的 */
+  soft?: number[];
+  /** 使用者拉過寬度：一行最多幾個半格；沒拉過就跟著字數長 */
+  w?: number;
 }
 
 /** 一條劃線（px） */

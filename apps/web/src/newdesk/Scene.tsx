@@ -27,20 +27,29 @@ export function Scene({ className, children }: { className?: string; children: R
       r.classList.add('nd-custom');
       c.style.display = 'block';
       c.style.transform = `translate(${e.clientX}px,${e.clientY}px)`;
-      // 滑鼠指到有功能的東西就說它是做什麼的：有寫說明（data-guide）用說明，沒有就用它的名稱（aria-label）
-      const target = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-guide],button[aria-label],a[aria-label]');
+      last = { x: e.clientX, y: e.clientY };
+      say(e.target as HTMLElement | null, e.clientX, e.clientY);
+    };
+    // 滑鼠指到有功能的東西就說它是做什麼的：有寫說明（data-guide）用說明，沒有就用它的名稱（aria-label）
+    let last = { x: -1, y: -1 };
+    const say = (el: HTMLElement | null, x: number, y: number) => {
+      const target = el?.closest?.<HTMLElement>('[data-guide],button[aria-label],a[aria-label]');
       const text = target ? target.dataset.guide || target.getAttribute('aria-label') || '' : '';
       g.style.display = text ? 'flex' : 'none';
       if (target && text) {
         g.querySelector('span')!.textContent = text;
-        g.style.left = e.clientX + g.offsetWidth > window.innerWidth ? -g.offsetWidth + 20 + 'px' : '-5px';
-        g.style.bottom = e.clientY < 80 ? '-45px' : '63px';
+        // 氣泡外框是絕對定位、寬度會被游標那 24px 夾住，offsetWidth 偏小；用內容真正撐出的寬度（scrollWidth）才不會在右邊被切掉
+        const w = g.scrollWidth;
+        g.style.left = x + w > window.innerWidth - 8 ? -w + 20 + 'px' : '-5px';
+        g.style.bottom = y < 80 ? '-45px' : '63px';
       }
     };
     const leave = () => (c.style.display = 'none');
     const down = () => void startAudio();
     const click = (e: MouseEvent) => {
       if ((e.target as HTMLElement | null)?.closest?.('button')) effect();
+      // 點下去之後那個東西可能不見了（選好信封、關掉氣泡）：照現在滑鼠底下的東西重新說，不要把舊的留在那裡
+      setTimeout(() => last.x >= 0 && say(document.elementFromPoint(last.x, last.y) as HTMLElement | null, last.x, last.y), 80);
     };
     r.addEventListener('pointermove', move);
     document.addEventListener('pointerleave', leave);
@@ -119,6 +128,7 @@ export function Bubble({
   onClose,
   className,
   fixed,
+  scale,
   children,
 }: {
   anchor: HTMLElement | null;
@@ -127,6 +137,8 @@ export function Bubble({
   className?: string;
   /** 不貼著 anchor，直接指定位置（「更多」的氣泡畫在圖上固定的地方） */
   fixed?: CSSProperties;
+  /** 跟著整個畫面的縮放一起縮放（書桌上的氣泡用：不然在小螢幕或高解析度螢幕上會比圖上其他東西大一截） */
+  scale?: number;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -140,8 +152,8 @@ export function Bubble({
       const iw = window.innerWidth,
         ih = window.innerHeight;
       const r = anchor?.isConnected ? anchor.getBoundingClientRect() : { left: iw / 2, right: iw / 2, top: ih / 2, bottom: ih / 2 };
-      const w = p.offsetWidth,
-        h = p.offsetHeight;
+      // 用畫面上實際的大小（有縮放時 offsetWidth 還是縮放前的）
+      const { width: w, height: h } = p.getBoundingClientRect();
       const x = Math.min(iw - w - 14, Math.max(14, (r.left + r.right - w) / 2));
       let y = r.top - h - 15;
       if (y < 14) y = r.bottom + 12;
@@ -154,7 +166,7 @@ export function Bubble({
     const ro = new ResizeObserver(place);
     ro.observe(p);
     return () => ro.disconnect();
-  }, [anchor, vp.w, vp.h, fixed]);
+  }, [anchor, vp.w, vp.h, fixed, scale]);
 
   useEffect(() => {
     const down = (e: PointerEvent) => {
@@ -176,7 +188,7 @@ export function Bubble({
   }, [anchor, onClose]);
 
   return (
-    <section className={'nd-bubble' + (className ? ' ' + className : '')} role="dialog" aria-label={title} ref={ref} style={fixed}>
+    <section className={'nd-bubble' + (className ? ' ' + className : '')} role="dialog" aria-label={title} ref={ref} style={fixed ? { ...fixed, ['--bs' as string]: scale ?? 1 } : scale ? { transform: `scale(${scale})`, transformOrigin: 'top left', ['--bs' as string]: scale } : undefined}>
       <Sprite name="叉" label={t('close')} onClick={onClose} className="nd-bubble-close" />
       <div className="nd-bubble-content">{children}</div>
     </section>

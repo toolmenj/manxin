@@ -112,7 +112,7 @@ export function HomePage() {
           <li>
             <span className="fl-n">三</span>
             <b>信在路上</b>
-            <span>從最近一班車出發，下雨、颱風、週末和國定假日都會讓它晚一點到。</span>
+            <span>從最近一班車出發，下雨、颱風、週末和假日都會讓它晚一點到。</span>
           </li>
           <li>
             <span className="fl-n">四</span>

@@ -10,19 +10,22 @@ import type { CounterDTO, EnvAddress, EnvelopeKind, LetterDTO, MailboxColor, Pos
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
-import { api, attachmentUrl, isApiError } from '../api/client.ts';
+import { api, attachmentUrl, isApiError, type CardSide } from '../api/client.ts';
+import { WinFrame } from '../components/common.tsx';
 import { Confirm } from '../components/DeskModals.tsx';
-import { ART_ENVS, ART_STAMPS, ENVS, envBackHTML, envFrontHTML, paintZones, PMS, rubberSVG, slowSkin, STAMPS, stampArt, zDraw, type ViewPkg } from '../lib/art.ts';
+import { ART_ENVS, ART_STAMPS, ENVS, envBackHTML, envFrontHTML, mountCardFace, paintZones, PMS, rubberSVG, sideOf, slowSkin, STAMPS, stampArt, zDraw, zoneBox, type ViewPkg } from '../lib/art.ts';
 import { dragPiece } from '../lib/drag.ts';
 import { readImg, toJpeg } from '../lib/image.ts';
 import { ownSheet } from '../lib/letters.ts';
 import { abortScenes, anim, INOUT, wait } from '../lib/motion.ts';
+import { joinList, T, TT } from '../newdesk/i18n.ts';
 import { ENVELOPE_MESSAGES, guardNoRegret } from '../lib/noRegret.ts';
-import { loadFont, mountSheet } from '../lib/paper.ts';
+import { fontCSS, loadFont, mountSheet } from '../lib/paper.ts';
 import { artPostboxHTML, postboxHTML, slideIntoSlot } from '../lib/postbox.ts';
-import { A, M } from '../newdesk/art.ts';
+import { A, M, SCENE_H } from '../newdesk/art.ts';
 import { effect, sfx } from '../newdesk/audio.ts';
-import { Scene, Sprite } from '../newdesk/Scene.tsx';
+import { ReadPaper } from '../newdesk/ReadPaper.tsx';
+import { Bubble, Scene, Sprite } from '../newdesk/Scene.tsx';
 import '../newdesk/page.css';
 import { postScene } from '../lib/scenes.ts';
 import { $, $$, el, jit, okMail } from '../lib/util.ts';
@@ -33,10 +36,10 @@ import { clack } from '../lib/typewriter.ts';
  * 手繪桌面背景（桌面-收纳，2717 × 1698）上可以點的東西：種類、代號、說明、x、y、寬、高（原始座標，從圖上量的）。
  * 收納架上層左邊是信紙、右邊是郵票紙（五張郵票），下層是牛皮紙信封和半透明信封。
  */
-const STAGE_PICKS: ['env' | 'stamp' | 'paper', string, string, number, number, number, number][] = [
-  ['paper', '', '信紙：裝進信封、封口', 0, 202, 762, 302],
+const STAGE_PICKS: ['env' | 'stamp', string, string, number, number, number, number][] = [
+  // 信紙那一疊是畫在背景上的撕拉條文件袋（郵局的大信封，之後才會有），不能點
   ['env', 'kraft', '牛皮紙信封', 278, 642, 570, 198],
-  ['env', 'wax', '半透明信封（火漆封口）', 950, 642, 560, 198],
+  ['env', 'wax', '硫酸紙信封', 950, 642, 560, 198],
   ['stamp', 's5', '郵票：五分', 958, 314, 90, 126],
   ['stamp', 's6', '郵票：六分', 1077, 342, 86, 112],
   ['stamp', 's2', '郵票：二分', 1195, 327, 86, 112],
@@ -66,16 +69,19 @@ export function counterPkg(c: CounterDTO): ViewPkg {
     pmPos: c.pmPos,
     pmAt: c.pmAt,
     etxt: c.etxt,
+    cardSide: sideOf(c),
+    inserted: c.inserted,
+    sealed: c.sealed,
   };
 }
 
 const ADDR_FIELDS: [keyof EnvAddress, string, string][] = [
   ['fromName', '名字（選填）', 'text'],
-  ['fromEmail', '電子信箱（就是你登入的信箱；提醒和退信會寄到這裡）', 'email'],
-  ['fromAddr', '實體地址（選填，大概就好）', 'text'],
+  ['fromEmail', '信箱（退信會寄到這裡）', 'email'],
+  ['fromAddr', '地址（選填）', 'text'],
   ['toName', '名字（選填）', 'text'],
-  ['toEmail', '電子信箱', 'email'],
-  ['toAddr', '實體地址（選填，大概就好）', 'text'],
+  ['toEmail', '信箱', 'email'],
+  ['toAddr', '地址（選填）', 'text'],
 ];
 
 export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: LetterDTO; trip: TripDTO; onLetter: (l: LetterDTO) => void; reload: () => Promise<void> }) {
@@ -91,12 +97,25 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
   /** 手繪版：桌上只有圖，沒有旁邊那一欄文字。點信封才打開「填寄件人、收件人」的視窗；沒確認地址之前，後面的步驟都不能做 */
   const art = slowSkin();
   const [dlg, setDlg] = useState(false);
+  /** 手繪版還沒裝進信封的時候，在「選信封」和「看信」之間換（裝好之後看後端的狀態） */
+  const [phase, setPhase] = useState<'choose' | 'read'>('choose');
+  /** 還沒選信封就按對鉤：提示條跳一下 */
+  const [bump, setBump] = useState(0);
+  /** 明信片：問地址寫在哪一面的氣泡。go＝是按「確認地址」問出來的，選完接著確認 */
+  const [sideAsk, setSideAsk] = useState<{ anchor: HTMLElement | null; go: boolean } | null>(null);
+  /** 信封上打的字：沒改過的那一邊跟著填寫視窗的名字、地址走，改過就用改過的；寄出前才一次寫給後端 */
+  const [typed, setTyped] = useState<{ from: string | null; to: string | null }>({ from: null, to: null });
+  /** 正在信封上直接改字的那一塊 */
+  const [editing, setEditing] = useState<'from' | 'to' | null>(null);
+  const etextRef = useRef<HTMLTextAreaElement>(null);
+  const posting = useRef(false);
   const envDown = useRef<{ x: number; y: number } | null>(null);
   const envRef = useRef<HTMLDivElement>(null);
   const foldRef = useRef<HTMLDivElement>(null);
   const eimeRef = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const cRef = useRef(c);
+  const confirmRef = useRef<() => void>(undefined);
   cRef.current = c;
   const zoneRef = useRef(zone);
   zoneRef.current = zone;
@@ -143,7 +162,6 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     const cc = cRef.current;
     if (!art || !cc || cc.addrOk) return false;
     setDlg(true);
-    toast('先填好寄件人和收件人的資料，才能做後面的步驟。');
     return true;
   };
   const needAddrRef = useRef(needAddr);
@@ -153,14 +171,35 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
   // D-028：信封上的字跟信紙同一個字型（自訂字型用 sheet.fontUrl 載入）
   const efont = loadFont(L.sheet.font, L.sheet.fontUrl);
   const pk = c ? { ...counterPkg(c), efont } : null;
-  const pkKey = c ? JSON.stringify([c, zone, prefs.era, efont]) : '';
+  /** 信封上現在要顯示的字：後端已經有的照後端；打字機模式沒有的，用填寫視窗的名字、地址（或信封上改過的）；手寫模式不放預設的字 */
+  // 明信片的寄件人只有第三條線一行，名字與地址接在同一行；其他信封分兩行
+  const defaultText = (k: 'from' | 'to') => (k === 'from' ? [env.fromName, env.fromAddr] : [env.toName, env.toAddr]).map((v) => v.trim()).filter(Boolean).join(k === 'from' && c?.env === 'card' ? ' ' : '\n');
+  const textOf = (k: 'from' | 'to') => typed[k] ?? defaultText(k);
+  const textOfRef = useRef(textOf);
+  textOfRef.current = textOf;
+  const shownEtxt = (() => {
+    if (!c) return null;
+    if (!art) return c.etxt;
+    const one = (k: 'from' | 'to') => {
+      const d = c.etxt[k];
+      // 打字：確認過地址、離開填寫視窗之後，才把名字、地址放到信封上（什麼都還沒填、還沒確認之前，信封上是空的）。
+      // 明信片還要等選好寫在哪一面才放（放在信的這一面會跟信的字重在一起）。名字、地址可以只留在系統裡：信封上的字清空就不印
+      if (c.emode !== 'type' || d.c.length || !c.addrOk || (c.env === 'card' && !sideOf(c))) return d;
+      return { ...d, c: editing === k ? [] : Array.from(textOf(k)) };
+    };
+    return { from: one('from'), to: one('to') };
+  })();
+  if (pk && shownEtxt) pk.etxt = shownEtxt;
+  const shownRef = useRef(shownEtxt);
+  shownRef.current = shownEtxt;
+  const pkKey = c ? JSON.stringify([c, shownEtxt, art ? editing : zone, prefs.era, efont]) : '';
   useLayoutEffect(() => {
     const ce = envRef.current;
     if (!ce || !c || !pk) return;
-    ce.innerHTML = envFrontHTML(pk, { live: true, active: zone, office: trip.placeName, t: app.now() });
+    ce.innerHTML = envFrontHTML(pk, { live: true, active: art ? editing : zone, office: trip.placeName, t: app.now() });
     if (c.env === 'card') {
-      const card = $('.ev-card', ce);
-      if (card) mountSheet(card, ownSheet(L), ce.clientWidth, {});
+      const card = $('.envf > .ev-card', ce);
+      if (card) mountCardFace(card, ownSheet(L), ce.clientWidth, sideOf(c) === 'back');
     }
     paintZones(ce, pk);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,6 +236,20 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     if (!cc) return;
     envDown.current = { x: e.clientX, y: e.clientY };
     const z = (e.target as HTMLElement).closest<HTMLElement>('.ez');
+    if (art) {
+      // 手寫：地址確認之後，直接在收件人、寄件人那一塊上寫
+      if (z && cc.emode === 'hand' && cc.addrOk) {
+        e.preventDefault();
+        e.stopPropagation();
+        handStroke(z, e.nativeEvent);
+        return;
+      }
+      if (e.button > 0 || editing) return;
+      // 地址還沒確認：點一下是打開填寫視窗（onClick）；確認了才拖得動
+      if (cc.missing.some((m) => m !== 'STAMP')) return;
+      dragEnvelope(e, z?.dataset.z as 'from' | 'to' | undefined);
+      return;
+    }
     if (z && zone && z.dataset.z === zone) {
       e.preventDefault();
       e.stopPropagation();
@@ -212,7 +265,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     const todo = cc.missing.filter((m) => m !== 'STAMP');
     if (todo.length) {
       // 信還沒裝進去：點信封是換下一種（onClick 的 nextEnv）；已經不能換了才提醒還差什麼
-      if (cc.envLocked) toast('還不能寄：' + todo.map((m) => MISSING_LABEL[m]).join('、') + '。');
+      if (cc.envLocked) toast(TT('還差：{x}。', { x: joinList(todo.map((m) => T(MISSING_LABEL[m]!))) }));
       return;
     }
     dragEnvelope(e);
@@ -264,8 +317,6 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     const list = Object.keys(PMS) as PostmarkId[];
     const next = cc.pmAttachmentId ? list[0]! : list[(list.indexOf(cc.pm) + 1) % list.length]!;
     void patchCounter({ pm: next });
-    // 手繪版桌上沒有說明文字：換了哪一種郵戳，用一句話說
-    if (art) toast('郵戳換成：' + PMS[next] + '。');
   };
   /** 按下去到放開，手指（滑鼠）幾乎沒動：算「點一下」，不算拖 */
   const isTap = (e: { clientX: number; clientY: number }, px: number, py: number) => Math.hypot(px - e.clientX, py - e.clientY) < 6;
@@ -283,13 +334,12 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
   /** 信封正在裝信、封口（翻到背面了）：先不能貼郵票、蓋郵戳 */
   const busyPacking = () => {
     if (!packingRef.current) return false;
-    toast('等信封封好，再貼郵票、蓋郵戳。');
+    if (!art) toast('等信封封好，再貼郵票、蓋郵戳。');
     return true;
   };
   const packUp = async () => {
     const cc = cRef.current;
     if (!cc || cc.env === 'card' || packing || (cc.inserted && cc.sealed)) return;
-    if (needAddr()) return;
     setPacking(true);
     try {
       if (!cc.inserted) {
@@ -298,6 +348,21 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
         await wait(120);
         if (!cRef.current?.inserted) return;
       }
+      // 硫酸紙信封（手繪版）：裝好信就停在這裡，火漆留到最後那一步（原本貼郵票、蓋郵戳的時間）才壓
+      if (art && cc.env === 'wax') return;
+      await sealEnv();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      if (alive.current) setPacking(false);
+    }
+  };
+  /** 硫酸紙信封：壓火漆（印章壓在信封中央），壓好信封才能投進郵筒 */
+  const sealWax = async () => {
+    const cc = cRef.current;
+    if (!cc || cc.env !== 'wax' || !cc.inserted || cc.sealed || packingRef.current || posting.current) return;
+    setPacking(true);
+    try {
       await sealEnv();
     } catch (e) {
       toast((e as Error).message);
@@ -306,69 +371,144 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     }
   };
 
+  // 手繪版：上次裝了信卻還沒封口（中途離開），回來就接著封
+  useEffect(() => {
+    if (art && c?.inserted && !c.sealed && c.env !== 'wax' && !packingRef.current) void packUp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c?.inserted, c?.sealed]);
+
   /* ---------- 拖進郵筒 ---------- */
-  const dragEnvelope = (e: React.PointerEvent<HTMLDivElement>) => {
+  /** 點一下信封（手繪版）：打字機模式點在字上＝直接在信封上改；其他地方＝打開填寫視窗 */
+  const onEnvTap = (z?: 'from' | 'to') => {
+    if (z && cRef.current?.emode === 'type') setEditing(z);
+    else setDlg(true);
+  };
+
+  /**
+   * 投進郵筒：沒貼郵票就先貼在右上角 → 信封上打的字寫給後端 → 寄出 → 信封滑進投信口。
+   * g 是拖著的那一份（按對鉤的時候，是從桌上的信封複製出來的）。回 false＝沒投成，信封回到桌上。
+   */
+  const dropInBox = async (g: HTMLElement): Promise<boolean> => {
+    const pbx = $('#ctBox .pbx');
+    if (!pbx || !$('#ctBox .slit')) return false;
+    // 硫酸紙信封：火漆沒壓好不能投；不貼郵票（舊版後端還要求有郵票時，才在畫面上看不到的地方補一張，免得寄不出去）
+    const c0 = cRef.current;
+    if (c0?.env === 'wax' && !c0.sealed) {
+      setBump((n) => n + 1);
+      return false;
+    }
+    if (!c0?.stampPos && (c0?.env !== 'wax' || c0.missing.includes('STAMP'))) {
+      try {
+        const n = await api.stamp(id, { x: 0.87, y: 0.24, r: +jit(4).toFixed(1) });
+        cRef.current = n;
+        setC(n);
+      } catch (err) {
+        toast((err as Error).message);
+        return false;
+      }
+    }
+    // 打字機模式：信封上的字（預設是填寫視窗的名字、地址）只在這時候寫給後端，後端只能追加
+    const cc = cRef.current;
+    if (art && cc?.emode === 'type') {
+      for (const k of ['to', 'from'] as const) {
+        if (cc.etxt[k].c.length) continue;
+        const txt = Array.from(textOfRef.current(k)).slice(0, 200).join('');
+        if (!txt.trim()) continue;
+        try {
+          await api.envelopeText(id, k, txt);
+        } catch (err) {
+          toast((err as Error).message);
+          return false;
+        }
+      }
+    }
+    // 先送出，動畫同時播（動畫只是表現，不等它）
+    const sending = api.postLetter(id).then(
+      (s) => ({ ok: true as const, s }),
+      (err: unknown) => ({ ok: false as const, err }),
+    );
+    // 對準投信口 → 滑進去 → 郵筒晃一下
+    if (art) sfx('paper');
+    // 手繪郵筒：信封順著黑色投信口的斜度滑進去；郵筒是貼著畫面邊緣的大圖，不晃
+    const back = await slideIntoSlot(g, pbx, prefs.era, art ? { tilt: SLOT_TILT, shake: false } : {});
+    const r = await sending;
+    if (!r.ok) {
+      // 寄不出去：信從投信口抽回來，回到桌上
+      await back();
+      const er = r.err;
+      toast(isApiError(er) ? er.message : '沒寄出去。再試一次。');
+      return false;
+    }
+    void app.refreshCounts();
+    if (!alive.current) return true;
+    // 郵差來收信 → 單號（可略過）。手繪版不播這一段（那是程式畫的幾何郵筒，組員說不要了），直接去追蹤頁看單號
+    if (!art) await postScene({ no: r.s.no, box: trip.box, era: prefs.era });
+    if (alive.current) nav('/track/' + r.s.no);
+    return true;
+  };
+
+  const dragEnvelope = (e: React.PointerEvent<HTMLDivElement>, tapZone?: 'from' | 'to') => {
     const ev = envRef.current!;
+    const down = { clientX: e.clientX, clientY: e.clientY };
     dragPiece(
       ev,
       e,
       ev.innerHTML,
       async (cx, cy, g, px, py) => {
-        const pbx = $('#ctBox .pbx'),
-          slit = $('#ctBox .slit');
-        if (!pbx || !slit) return false;
+        // 按下去到放開幾乎沒動：是點一下，不是拖
+        if (art && isTap(down, px, py)) {
+          onEnvTap(tapZone);
+          return false;
+        }
+        const pbx = $('#ctBox .pbx');
+        if (!pbx) return false;
         // 信封很大：手指（滑鼠）放在郵筒上，或信封中心落在郵筒上，都算投進去（郵筒外圍再寬 40px）
         const b = pbx.getBoundingClientRect(),
           M = 40;
         const onBox = (x: number, y: number) => x >= b.left - M && x <= b.right + M && y >= b.top - M && y <= b.bottom + M;
         if (!onBox(px, py) && !onBox(cx, cy)) return false;
-        // 沒貼郵票：先幫忙貼在右上角（明信片的郵票格也在右上）
-        if (!cRef.current?.stampPos) {
-          try {
-            const n = await api.stamp(id, { x: 0.87, y: 0.24, r: +jit(4).toFixed(1) });
-            cRef.current = n;
-            setC(n);
-          } catch (err) {
-            toast((err as Error).message);
-            return false;
-          }
+        if (posting.current) return false;
+        posting.current = true;
+        try {
+          return await dropInBox(g);
+        } finally {
+          posting.current = false;
         }
-        // 先送出，動畫同時播（動畫只是表現，不等它）
-        const posting = api.postLetter(id).then(
-          (s) => ({ ok: true as const, s }),
-          (err: unknown) => ({ ok: false as const, err }),
-        );
-        // 對準投信口 → 滑進去 → 郵筒晃一下
-        if (art) sfx('paper');
-        // 手繪郵筒：信封順著黑色投信口的斜度滑進去；郵筒是貼著畫面邊緣的大圖，不晃
-        const back = await slideIntoSlot(g, pbx, prefs.era, art ? { tilt: SLOT_TILT, shake: false } : {});
-        const r = await posting;
-        if (!r.ok) {
-          // 寄不出去：信從投信口抽回來，回到桌上
-          await back();
-          const er = r.err;
-          toast(isApiError(er) ? er.message : '寄不出去，請再試一次。');
-          return false;
-        }
-        void app.refreshCounts();
-        if (!alive.current) return true;
-        // 郵差來收信 → 單號（可略過）。手繪版不播這一段（那是程式畫的幾何郵筒，組員說不要了），直接去追蹤頁看單號
-        if (art) toast('寄出了。單號 ' + r.s.no);
-        else await postScene({ no: r.s.no, box: trip.box, era: prefs.era });
-        if (alive.current) nav('/track/' + r.s.no);
-        return true;
       },
       (g) => {
-        if (cRef.current && $('.ez', g)) paintZones(g, counterPkg(cRef.current));
+        if (cRef.current && $('.ez', g)) paintZones(g, { etxt: shownRef.current ?? counterPkg(cRef.current).etxt });
       },
     );
+  };
+
+  /** 按對鉤：沒有自己拖的話，幫忙把信封放進郵筒 */
+  const dropByButton = async () => {
+    const ev = envRef.current;
+    if (!ev || posting.current || !cRef.current) return;
+    posting.current = true;
+    const r = ev.getBoundingClientRect();
+    const g = el('div', 'dragghost', ev.innerHTML);
+    g.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;z-index:95;pointer-events:none`;
+    document.body.append(g);
+    paintZones(g, { etxt: shownRef.current ?? counterPkg(cRef.current).etxt });
+    ev.style.visibility = 'hidden';
+    let ok = false;
+    try {
+      ok = await dropInBox(g);
+    } catch {
+      ok = false;
+    } finally {
+      if (!ok && ev.isConnected) ev.style.visibility = '';
+      g.remove();
+      posting.current = false;
+    }
   };
 
   /* ---------- 郵票、郵戳 ---------- */
   /** pick：手繪版直接從收納架上拖那一張郵票（沒給就是拖盤子裡目前選的那張） */
   const dragStamp = (e: React.PointerEvent<HTMLElement>, pick?: StampId) => {
     const cc = cRef.current;
-    if (!cc || cc.stampPos || needAddr() || busyPacking()) return;
+    if (!cc || cc.stampPos || cc.env === 'wax' || needAddr() || busyPacking()) return;
     const p = counterPkg(cc);
     const down = { clientX: e.clientX, clientY: e.clientY };
     const stage = e.currentTarget.closest<HTMLElement>('.ct-stage');
@@ -409,7 +549,9 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
   };
 
   const dragPm = (e: React.PointerEvent<HTMLElement>) => {
-    if (cRef.current?.pmPos || needAddr() || busyPacking()) return;
+    const wax = cRef.current?.env === 'wax';
+    // 硫酸紙信封：這支印章拿來壓火漆（不蓋郵戳）
+    if ((wax ? cRef.current?.sealed || !cRef.current?.inserted : cRef.current?.pmPos) || needAddr() || busyPacking()) return;
     const down = { clientX: e.clientX, clientY: e.clientY };
     const src = e.currentTarget;
     const stage = src.closest<HTMLElement>('.ct-stage');
@@ -421,8 +563,17 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
       held,
       async (cx, _cy, g, px, ppy) => {
         if (isTap(down, px, ppy)) {
-          nextPm();
+          if (!wax) nextPm();
           return false;
+        }
+        if (wax) {
+          // 放到信封上就壓火漆（壓在信封中央）：手上這支先收掉，由壓火漆的動畫自己把印章放下來
+          const eb = $('#ctEnv .envf')!.getBoundingClientRect();
+          if (cx < eb.left || cx > eb.right || ppy < eb.top || ppy > eb.bottom) return false;
+          g.style.visibility = 'hidden';
+          await sealWax();
+          if (src.isConnected) src.style.visibility = '';
+          return true;
         }
         const b = $('#ctEnv .envf')!.getBoundingClientRect(),
           gr = g.getBoundingClientRect(),
@@ -495,16 +646,23 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     if (slowSkin()) sfx('paper');
     if (slowSkin() && pkEl && ev) {
       // 手繪版：信紙變成組員畫的「摺好的信」，移到信封上方再滑進去（位置照原圖：信封寬的 93.6%、左邊留 3.9%）
+      // 信放進去之後停的位置，各照她畫的信封：牛皮紙 519,1077 1075×540；硫酸紙 535,1070 1073×554；信 561,1124 1006×442
+      const wax = cc.env === 'wax';
       const a = pkEl.getBoundingClientRect(),
         b = ev.getBoundingClientRect(),
-        tw = b.width * 0.936,
+        tw = b.width * (wax ? 0.93756 : 0.936),
         th = (tw * 442) / 1006,
-        tl = b.left + b.width * 0.039,
-        tt = b.top + b.height * 0.087;
-      const g = el('img', 'fold-art');
+        tl = b.left + b.width * (wax ? 0.02423 : 0.039),
+        tt = b.top + b.height * (wax ? 0.09747 : 0.087);
+      const g = el('img', wax ? 'ev-fold' : 'fold-art');
       (g as HTMLImageElement).src = A('已折叠信纸');
-      g.style.cssText = `position:fixed;left:${tl}px;top:${tt}px;width:${tw}px;height:${th}px;z-index:94;pointer-events:none`;
-      document.body.append(g);
+      if (wax) {
+        // 硫酸紙信封：信放在信封「裡面」（信封圖層的下面），所以滑進去的時候下半截就被半透明的信封蓋住；位置跟裝好之後的 .ev-fold 一樣
+        ev.append(g);
+      } else {
+        g.style.cssText = `position:fixed;left:${tl}px;top:${tt}px;width:${tw}px;height:${th}px;z-index:94;pointer-events:none`;
+        document.body.append(g);
+      }
       if (pkEl.classList.contains('pk')) pkEl.style.opacity = '0';
       const from = `translate(${a.left + a.width / 2 - (tl + tw / 2)}px,${a.top + a.height / 2 - (tt + th / 2)}px) scale(${Math.max(0.2, a.width / tw).toFixed(3)})`;
       await anim(
@@ -514,10 +672,13 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
           { transform: from, opacity: 1, offset: 0.15 },
           { transform: 'translate(0,-22px)', opacity: 1, offset: 0.68 },
           { transform: 'none', opacity: 1, offset: 0.86 },
-          { transform: 'none', opacity: 0 },
+          { transform: 'none', opacity: wax ? 1 : 0 },
         ],
-        { d: 1900, e: INOUT },
+        // 手繪版只留組員畫的「摺好的信」滑進信封，不演別的（3.0 沒有摺信、裝信的互動）
+        { d: 900, e: INOUT },
       );
+      // 硫酸紙：信已經停在信封底下的位置，換成重畫後的那一張（位置一樣，看不出來）
+      if (wax) setC(await fresh(n));
       g.remove();
     } else if (pkEl && ev) {
       const a = pkEl.getBoundingClientRect(),
@@ -549,7 +710,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     }
     if (ev) void anim(ev, [{ scale: '1' }, { scale: '1.02' }, { scale: '1' }], { d: 300 });
     setC(await fresh(n));
-    toast('放進去了。');
+    if (!art) toast('放進去了。');
   };
 
   const sealEnv = async () => {
@@ -568,20 +729,41 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
       return;
     }
     const host = envRef.current!;
-    await anim(host, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
-    host.innerHTML = envBackHTML(counterPkg(cc), {}, prefs.era);
-    const flap = $('.eb-flap', host),
-      strip = $('.eb-strip', host),
+    // 手繪版：信封翻面、封舌蓋上、撕條淡入這些是程式畫的動畫，組員不要。
+    // 只留她畫的圖——火漆被印章壓一下；其餘（翻到背面、翻回正面）直接淡入淡出換畫面。
+    const art = slowSkin();
+    // 硫酸紙信封（手繪版）：不翻面，火漆直接壓在正面中央（她的圖正面、背面是同一張，火漆在封舌尖端）
+    const waxFront = art && cc.env === 'wax';
+    let flap: HTMLElement | null = null,
+      strip: HTMLElement | null = null,
+      wx: HTMLElement | null = null;
+    if (waxFront) {
+      const face = $('.envf', host);
+      if (face) {
+        wx = el('span', 'ev-waxseal pre');
+        face.append(wx);
+      }
+    } else {
+      if (art) await anim(host, [{ opacity: 1 }, { opacity: 0 }], { d: 140 });
+      else await anim(host, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
+      host.innerHTML = envBackHTML(counterPkg(cc), {}, prefs.era);
+      flap = $('.eb-flap', host);
+      strip = $('.eb-strip', host);
       wx = $('.eb-wax', host);
-    if (wx) wx.style.opacity = '0';
-    await anim(host, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 440, e: 'cubic-bezier(.1,.5,.3,1)' });
-    if (flap) await anim(flap, [{ transform: 'scaleY(-1)', opacity: 0.4 }, { transform: 'scaleY(1.03)', opacity: 1, offset: 0.8 }, { transform: 'none', opacity: 1 }], { d: 900, e: INOUT });
-    if (strip) await anim(strip, [{ opacity: 0.3, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { d: 600 });
+      if (wx) wx.style.opacity = '0';
+      if (art) await anim(host, [{ opacity: 0 }, { opacity: 1 }], { d: 140 });
+      else await anim(host, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 440, e: 'cubic-bezier(.1,.5,.3,1)' });
+    }
+    if (!art && flap) await anim(flap, [{ transform: 'scaleY(-1)', opacity: 0.4 }, { transform: 'scaleY(1.03)', opacity: 1, offset: 0.8 }, { transform: 'none', opacity: 1 }], { d: 900, e: INOUT });
+    if (!art && strip) await anim(strip, [{ opacity: 0.3, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { d: 600 });
     // 火漆先滴上去（還沒壓的樣子），印章壓一下才出現紋路
     if (wx) {
       wx.classList.add('pre');
-      await anim(wx, [{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(.9)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { d: 750, e: 'cubic-bezier(.3,1.4,.5,1)' });
-      await wait(350);
+      if (art) wx.style.opacity = '';
+      else {
+        await anim(wx, [{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(.9)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { d: 750, e: 'cubic-bezier(.3,1.4,.5,1)' });
+        await wait(350);
+      }
       // 手繪版：組員畫的印章從上面壓下來、停一下、再拿開
       let tool: HTMLElement | null = null;
       // 印章是從櫃子裡拿出來用的：用的時候櫃子裡那一顆先不見
@@ -595,23 +777,32 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
         (tool as HTMLImageElement).src = A('印章-使用');
         tool.style.cssText = `position:fixed;left:${r.left + r.width / 2 - w / 2}px;top:${r.top + r.height / 2 - h * 0.906}px;width:${w}px;height:${h}px;z-index:94;pointer-events:none`;
         document.body.append(tool);
-        await anim(tool, [{ transform: 'translateY(-70px)', opacity: 0 }, { transform: 'translateY(-40px)', opacity: 1, offset: 0.35 }, { transform: 'none', opacity: 1 }], { d: 900, e: INOUT });
+        await anim(tool, [{ transform: 'translateY(-70px)', opacity: 0 }, { transform: 'translateY(-40px)', opacity: 1, offset: 0.35 }, { transform: 'none', opacity: 1 }], { d: 520, e: INOUT });
         sfx('stamp');
-        await wait(450);
+        await wait(250);
       }
       wx.classList.remove('pre');
       if (tool) {
-        await anim(tool, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-60px)', opacity: 0 }], { d: 700, e: INOUT });
+        await anim(tool, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-60px)', opacity: 0 }], { d: 380, e: INOUT });
         tool.remove();
       }
       if (shelf) shelf.style.visibility = '';
-      await anim(wx, [{ transform: 'scale(.9)' }, { transform: 'none' }], { d: 320 });
+      if (!art) await anim(wx, [{ transform: 'scale(.9)' }, { transform: 'none' }], { d: 320 });
     }
-    await wait(500);
-    await anim(host, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
-    setC(await fresh(n));
-    requestAnimationFrame(() => void anim(envRef.current, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 440, e: 'cubic-bezier(.1,.5,.3,1)' }));
-    toast(n.env === 'wax' ? '蠟封好了。' : '封好了。');
+    if (waxFront) {
+      // 畫面上的火漆已經是壓好的樣子，換成正式的畫面（同一個位置）就好，不再淡出淡入
+      setC(await fresh(n));
+    } else if (art) {
+      await anim(host, [{ opacity: 1 }, { opacity: 0 }], { d: 140 });
+      setC(await fresh(n));
+      requestAnimationFrame(() => void anim(envRef.current, [{ opacity: 0 }, { opacity: 1 }], { d: 140 }));
+    } else {
+      await wait(500);
+      await anim(host, [{ transform: 'none' }, { transform: 'translateY(-10px) scaleX(0)' }], { d: 380, e: 'cubic-bezier(.5,0,.9,.5)' });
+      setC(await fresh(n));
+      requestAnimationFrame(() => void anim(envRef.current, [{ transform: 'translateY(-10px) scaleX(0)' }, { transform: 'none' }], { d: 440, e: 'cubic-bezier(.1,.5,.3,1)' }));
+    }
+    if (!art) toast(n.env === 'wax' ? '蠟封好了。' : '封好了。');
   };
 
   /* ---------- 地址 ---------- */
@@ -642,27 +833,34 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
 
   const confirmAddr = () => {
     const e = env;
+    // 明信片：先選地址寫在哪一面（氣泡），選完接著確認
+    if (art && cRef.current?.env === 'card' && !sideOf(cRef.current)) {
+      setDlg(true);
+      setSideAsk({ anchor: document.getElementById('addrBtn'), go: true });
+      return;
+    }
     if (!okMail(e.fromEmail.trim()) || !okMail(e.toEmail.trim())) {
-      toast('寄件人和收件人的電子信箱都要填，格式像 name@example.com。');
+      // 手繪版：打開填寫視窗，讓她看到缺哪一格（不跳系統提示）
+      if (art) setDlg(true);
+      else toast('兩邊的信箱都要填，像 name@example.com 這樣。');
       return;
     }
     openModal({
+      win: true,
       content: (
         <>
-          <div className="mhead">
-            <b>請確認地址</b>
-          </div>
-          <p style={{ margin: 0 }}>如無法收信，退回所需時間很長。</p>
+          <h2 className="win-title">{T('地址對嗎？')}</h2>
+          <p className="win-text">{T('信箱寫錯，退信要等很久。')}</p>
           <div className="calc">
             <ol style={{ listStyle: 'none', padding: 0 }}>
               <li>
-                收件人信箱：<b>{e.toEmail}</b>
+                {T('收件人信箱：')}<b>{e.toEmail}</b>
               </li>
-              <li>收件人地址：{e.toAddr || '（沒填）'}</li>
+              <li>{T('收件人地址：')}{e.toAddr || T('（沒填）')}</li>
               <li>
-                寄件人信箱：<b>{e.fromEmail}</b>
+                {T('寄件人信箱：')}<b>{e.fromEmail}</b>
               </li>
-              <li>寄件人地址：{e.fromAddr || '（沒填）'}</li>
+              <li>{T('寄件人地址：')}{e.fromAddr || T('（沒填）')}</li>
             </ol>
           </div>
           <AddrFoot
@@ -672,7 +870,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
                 setC(await api.confirmAddress(id));
                 closeModal();
                 setDlg(false);
-                toast('地址確認了。');
+                if (!art) toast('地址確認了。');
               } catch (err) {
                 toast((err as Error).message);
               }
@@ -719,11 +917,36 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
       await flushEnv();
       await api.goHome(id);
       nav('/desk');
-      toast('信帶回書桌了。櫃台做過的事都還留著。');
+      if (!art) toast('信帶回書桌了。櫃台做過的事都還留著。');
     } catch (e) {
       toast((e as Error).message);
     }
   };
+
+  // 填寫視窗：Esc 關掉；打開時，收件人信箱還空著就把游標放在那裡
+  useEffect(() => {
+    if (!art || !dlg) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.getElementById('modal')) setDlg(false);
+    };
+    document.addEventListener('keydown', key);
+    const t = setTimeout(() => {
+      const ins = Array.from(document.querySelectorAll<HTMLInputElement>('.ct-dlg input:not([readonly])'));
+      // 收件人信箱是必填：還空著就把游標放在那裡；都填好了就不動（不畫焦點框）
+      ins.find((i) => i.dataset.k === 'toEmail' && !i.value)?.focus({ preventScroll: true });
+    }, 80);
+    return () => {
+      document.removeEventListener('keydown', key);
+      clearTimeout(t);
+    };
+  }, [art, dlg]);
+  // 在信封上改字：游標放到最後
+  useEffect(() => {
+    const t = etextRef.current;
+    if (!editing || !t) return;
+    t.focus({ preventScroll: true });
+    t.setSelectionRange(t.value.length, t.value.length);
+  }, [editing]);
 
   if (!c || !pk) return <p className="hint">櫃台的人正在找信封…</p>;
   const lk = c.envLocked;
@@ -763,52 +986,6 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
           <span className="hint">東西都攤在桌上。信封、郵票、郵戳章點一下可以換；貼上去、蓋下去就不能重來。</span>
         </div>
         <div className="ct-stage">
-        {slowSkin() &&
-          STAGE_PICKS.map(([kind, v, label, x, y, w, h]) => {
-            // 桌面背景上畫的東西可以直接點：信封、郵票是挑那一種，信紙是把信裝進信封
-            const on = kind === 'env' ? c.env === v : kind === 'stamp' ? !c.stampAttachmentId && c.stamp === v : false;
-            const off = kind === 'env' ? lk || pc : kind === 'stamp' ? !!c.stampPos : pc || packing || (c.inserted && c.sealed);
-            return (
-              <button
-                key={kind + v}
-                type="button"
-                className="ct-hit"
-                data-pick={kind + (v ? ':' + v : '')}
-                aria-label={label}
-                title={label}
-                aria-pressed={kind === 'paper' ? undefined : on}
-                disabled={off}
-                style={{ left: (x / 27.17).toFixed(2) + '%', top: (y / 16.98).toFixed(2) + '%', width: (w / 27.17).toFixed(2) + '%', height: (h / 16.98).toFixed(2) + '%' }}
-                onPointerDown={kind === 'stamp' ? (e) => dragStamp(e, v as StampId) : undefined}
-                onClick={(e) => {
-                  if (kind === 'stamp') {
-                    // 滑鼠、手指的點和拖都在 dragStamp 裡處理；這裡只管鍵盤按下去（detail 是 0）
-                    if (e.detail === 0 && !needAddr()) void patchCounter({ stamp: v as StampId, stampAttachmentId: null });
-                    return;
-                  }
-                  if (needAddr()) return;
-                  if (kind === 'env') {
-                    sfx('paper');
-                    void patchCounter({ env: v as EnvelopeKind });
-                  } else void packUp();
-                }}
-              />
-            );
-          })}
-        {art && (
-          // 郵戳章收在收納架左邊的櫃子裡（組員畫的「印章-收納」，下半截被櫃子擋住）；拖出來就換成完整的那一張
-          <div
-            id="shelfPm"
-            className={'ct-pm-shelf' + (c.pmPos ? '' : ' ct-tap')}
-            role="button"
-            aria-label="郵戳章"
-            data-guide={c.pmPos ? '郵戳蓋好了' : `郵戳章（${pmName}）：拖到信封上蓋，點一下換一種`}
-            style={pct('印章-收纳')}
-            onPointerDown={c.pmPos ? undefined : dragPm}
-          >
-            <img src={A('印章-收纳')} alt="" draggable={false} />
-          </div>
-        )}
         <div className="ct-main">
           <div className={'ct-envwrap' + (c.env === 'chinese' ? ' v' : '')}>
             <div
@@ -822,7 +999,7 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
                 if (!art) nextEnv();
                 else if (!envDown.current || Math.hypot(e.clientX - envDown.current.x, e.clientY - envDown.current.y) < 6) setDlg(true);
               }}
-              title={art ? '點一下填寄件人、收件人' : !pc && !lk ? '點一下換信封' : undefined}
+              title={!art && !pc && !lk ? '點一下換信封' : undefined}
             />
             {!pc && (
               <span className="hint ct-envname" id="envName">
@@ -905,20 +1082,20 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
           <div className="envform">
             {[0, 1].map((g) => (
               <div className="grp" key={g}>
-                <span className="hint">{g ? '收件人' : '寄件人'}</span>
+                <span className="hint">{g ? T('收件人') : T('寄件人')}</span>
                 {ADDR_FIELDS.slice(g * 3, g * 3 + 3).map(([k, ph, type]) =>
                   // 寄件人信箱一律是登入的帳號信箱（伺服器寄出時也會用它），不能改
                   k === 'fromEmail' ? (
                     <input key={k} data-k={k} type={type} value={app.user?.email ?? env[k]} readOnly title="寄件人信箱就是你登入的信箱" />
                   ) : (
-                    <input key={k} data-k={k} type={type} value={env[k]} placeholder={ph} autoComplete="off" onChange={(e) => saveEnv(k, e.target.value)} />
+                    <input key={k} data-k={k} type={type} value={env[k]} placeholder={T(ph)} autoComplete="off" onChange={(e) => saveEnv(k, e.target.value)} />
                   ),
                 )}
               </div>
             ))}
           </div>
           <button type="button" className={'btn' + (c.addrOk ? '' : ' primary')} id="addrBtn" onClick={confirmAddr}>
-            {c.addrOk ? '地址確認過了・再看一次' : '確認地址'}
+            {c.addrOk ? '再看一次地址' : '確認地址'}
           </button>
         </div>
 
@@ -1051,6 +1228,244 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
       </aside>
       </div>
   );
+  /* ---------- 手繪版（組員畫的桌面）：選信封 → 看信 → 裝進信封 → 填地址 → 投郵筒 ---------- */
+  const onTable = pc || c.inserted;
+  // 順序：桌上沒信封 → 選信封 → 看信（翻到底）→ 裝進信封，桌上才有信封 → 填地址 → 拖進郵筒
+  const step: 'choose' | 'read' | 'addr' | 'post' = !onTable ? (phase === 'read' ? 'read' : 'choose') : c.addrOk ? 'post' : 'addr';
+  // 郵票和郵戳都上了才能投進郵筒：沒貼沒蓋的話，對鉤先幫忙貼、蓋，再按一次才投
+  // 硫酸紙信封不貼郵票、不蓋郵戳，改成壓火漆（時間點跟貼郵票、蓋郵戳同一步）
+  const isWax = c.env === 'wax';
+  const marksOk = isWax ? c.sealed : !!c.stampPos && !!c.pmPos;
+  /** 收納架上的印章還能不能用：郵戳蓋好了、火漆壓好了就不能再拿 */
+  const stampDone = isWax ? c.sealed : !!c.pmPos;
+  const GUIDE: Record<typeof step, string> = pc
+    ? { choose: '', read: '', addr: T('點明信片，填地址'), post: marksOk ? T('拖進郵筒') : T('貼郵票、蓋郵戳') }
+    : { choose: T('選信封'), read: '', addr: T('點信封，填地址'), post: marksOk ? T('拖進郵筒') : isWax ? T('壓火漆') : T('貼郵票、蓋郵戳') };
+  const OK_LABEL: Record<typeof step, string> = { choose: T('選好了'), read: T('裝進信封'), addr: T('確認地址'), post: marksOk ? T('投進郵筒') : isWax ? T('壓火漆') : T('貼郵票、蓋郵戳') };
+  /** 郵票、郵戳還沒上的就補上：郵票貼右上角，郵戳蓋在郵票的左下 */
+  const fillMarks = async () => {
+    if (posting.current || cRef.current?.env === 'wax') return;
+    posting.current = true;
+    try {
+      if (!cRef.current?.stampPos) {
+        const n = await api.stamp(id, { x: 0.87, y: 0.24, r: +jit(4).toFixed(1) });
+        cRef.current = n;
+        setC(n);
+        if (art) effect();
+        await wait(380);
+      }
+      if (!cRef.current?.pmPos) {
+        const n = await api.postmark(id, { x: 0.76, y: 0.34, r: +jit(14).toFixed(1) });
+        cRef.current = n;
+        setC(n);
+        if (art) sfx('stamp');
+      }
+    } catch (err) {
+      toast((err as Error).message);
+    } finally {
+      posting.current = false;
+    }
+  };
+  const next = () => {
+    const cc = cRef.current;
+    if (!cc || packing || posting.current) return;
+    if (step === 'choose') {
+      // 信封一定要自己選（一共兩種）：還沒選就按對鉤，提示條跳一下
+      if (!ART_ENVS.includes(cc.env)) setBump((n) => n + 1);
+      else setPhase('read');
+    } else if (step === 'read') void packUp();
+    else if (step === 'addr') confirmAddr();
+    else if (!marksOk) void (cc.env === 'wax' ? sealWax() : fillMarks());
+    else void dropByButton();
+  };
+  const pickMode = (m: 'type' | 'hand', anchor: HTMLElement | null = null) => {
+    void patchCounter({ emode: m });
+    // 明信片：選了打字或手寫，就問地址寫在哪一面（信沒有這個問題，窗口跟信的一樣）
+    if (art && cRef.current?.env === 'card' && !sideOf(cRef.current)) setSideAsk({ anchor, go: false });
+    // 地址確認過了：回到信封上直接打字（或寫）；還沒確認就留在視窗裡
+    if (cRef.current?.addrOk) {
+      setDlg(false);
+      if (m === 'type') setTimeout(() => setEditing('to'), 60);
+    }
+  };
+  /** 組員畫的切換鍵（鍵盤＝打字，筆＝手寫）：底是「切换键盘垫底」，記號疊在上面，位置照 assets.json */
+  const modeSym = (name: string): React.CSSProperties => {
+    const b = M['切换键盘垫底']!,
+      m = M[name]!;
+    return { left: (((m.x - b.x) / b.w) * 100).toFixed(2) + '%', top: (((m.y - b.y) / b.h) * 100).toFixed(2) + '%', width: ((m.w / b.w) * 100).toFixed(2) + '%', height: ((m.h / b.h) * 100).toFixed(2) + '%' };
+  };
+  const modeBtn = (m: 'type' | 'hand', label: string, black: string, blue: string) => (
+    <button type="button" className="ct-mode" aria-pressed={c.emode === m} aria-label={label} title={label} onClick={(e) => pickMode(m, e.currentTarget)}>
+      <img className="ct-mode-base" src={A('切换键盘垫底')} alt="" draggable={false} />
+      <img className="ct-mode-sym ct-mode-black" src={A(black)} alt="" draggable={false} style={modeSym(black)} />
+      <img className="ct-mode-sym ct-mode-blue" src={A(blue)} alt="" draggable={false} style={modeSym(blue)} />
+    </button>
+  );
+  const zoneStyle = (e: EnvelopeKind, k: 'from' | 'to'): React.CSSProperties => {
+    const [x, y, w, h] = zoneBox(e, k);
+    return { left: x + '%', top: y + '%', width: w + '%', height: h + '%' };
+  };
+  const okBox = M['钩']!;
+  const btnTop = (((SCENE_H - 54 - okBox.h) / 16.98).toFixed(3)) + '%';
+  const okLeft = (okBox.x / 27.17).toFixed(3) + '%';
+  const btnSize = { width: (okBox.w / 27.17).toFixed(3) + '%', height: (okBox.h / 16.98).toFixed(3) + '%', top: btnTop };
+  // 右下角「叉」在「钩」正上方（上下排，不是左右排）：中心對齊、用她畫的原尺寸
+  const xBox = M['叉']!;
+  const backStyle = {
+    width: (xBox.w / 27.17).toFixed(3) + '%',
+    height: (xBox.h / 16.98).toFixed(3) + '%',
+    left: ((okBox.x + okBox.w / 2 - xBox.w / 2) / 27.17).toFixed(3) + '%',
+    top: (((SCENE_H - 54 - okBox.h - 40 - xBox.h) / 16.98)).toFixed(3) + '%',
+  };
+
+  const artStage = (
+    <div className="ct-table">
+      <div className="ct-stage" data-step={step}>
+        {STAGE_PICKS.map(([kind, v, label, x, y, w, h]) => {
+          // 選信封只在還沒裝信的時候；郵票要有信封在桌上才拿得到
+          if (kind === 'env' ? step !== 'choose' : !onTable || isWax) return null;
+          const on = kind === 'env' ? c.env === v : !c.stampAttachmentId && c.stamp === v;
+          return (
+            <button
+              key={kind + v}
+              type="button"
+              className="ct-hit"
+              data-pick={kind + ':' + v}
+              aria-label={T(label)}
+              aria-pressed={on}
+              disabled={kind === 'stamp' && !!c.stampPos}
+              style={{ left: (x / 27.17).toFixed(2) + '%', top: (y / 16.98).toFixed(2) + '%', width: (w / 27.17).toFixed(2) + '%', height: (h / 16.98).toFixed(2) + '%' }}
+              onPointerDown={kind === 'stamp' ? (e) => dragStamp(e, v as StampId) : undefined}
+              onClick={(e) => {
+                if (kind === 'stamp') {
+                  // 滑鼠、手指的點和拖都在 dragStamp 裡處理；這裡只管鍵盤按下去（detail 是 0）
+                  if (e.detail === 0 && !needAddr()) void patchCounter({ stamp: v as StampId, stampAttachmentId: null });
+                  return;
+                }
+                sfx('paper');
+                void patchCounter({ env: v as EnvelopeKind });
+                setPhase('read');
+              }}
+            />
+          );
+        })}
+        {onTable && (
+          // 郵戳章收在收納架左邊的櫃子裡（組員畫的「印章-收納」，下半截被櫃子擋住）；拖出來就換成完整的那一張
+          <div
+            id="shelfPm"
+            className={'ct-pm-shelf' + (stampDone ? '' : ' ct-tap')}
+            role="button"
+            aria-label={T(isWax ? '火漆章' : '郵戳章')}
+            data-guide={isWax ? (c.sealed ? T('火漆壓好了') : T('拖到信封上壓火漆')) : c.pmPos ? T('郵戳蓋好了') : TT('郵戳（{pm}）：拖到信封上蓋，點一下換', { pm: T(pmName) })}
+            style={pct('印章-收纳')}
+            onPointerDown={stampDone ? undefined : dragPm}
+          >
+            <img src={A('印章-收纳')} alt="" draggable={false} />
+          </div>
+        )}
+        <div className="ct-main">
+          {onTable && (
+            <div className={'ct-envwrap ct-env-in' + (c.env === 'chinese' ? ' v' : '')}>
+              <div
+                id="ctEnv"
+                className={'ct-env' + (step === 'addr' ? ' ct-need' : '')}
+                ref={envRef}
+                onPointerDown={onEnvPointerDown}
+                onClick={(e) => {
+                  // 還不能拖的時候（地址沒確認），點一下就是打開填寫視窗；確認了以後點或拖由 dragEnvelope 判斷
+                  if (editing || c.addrOk) return;
+                  if (!envDown.current || Math.hypot(e.clientX - envDown.current.x, e.clientY - envDown.current.y) < 6) setDlg(true);
+                }}
+              />
+              {editing && c.emode === 'type' && (
+                <textarea
+                  ref={etextRef}
+                  className={'ct-etext ct-etext-' + editing}
+                  aria-label={editing === 'to' ? T('收件人') : T('寄件人')}
+                  spellCheck={false}
+                  style={{ ...zoneStyle(c.env, editing), fontFamily: fontCSS(efont) }}
+                  value={textOf(editing)}
+                  onChange={(ev) => {
+                    const v = ev.target.value.slice(0, 200);
+                    setTyped((t) => ({ ...t, [editing]: v }));
+                  }}
+                  onBlur={() => setEditing(null)}
+                  onKeyDown={(ev) => {
+                    if (ev.key === 'Escape') etextRef.current?.blur();
+                  }}
+                />
+              )}
+            </div>
+          )}
+          <div className="ct-box" id="ctBox" ref={boxRef}>
+            <div className="pbx-host" dangerouslySetInnerHTML={{ __html: artPostboxHTML(trip.box, A('邮筒')) }} />
+          </div>
+        </div>
+        {step === 'read' && (
+          <ReadPaper sheet={L.sheet} label={T('信紙')} />
+        )}
+        {GUIDE[step] && !dlg && (
+          <p className={'ct-guide' + (bump ? ' ct-bump' : '')} role="status" key={step + ':' + bump + ':' + marksOk}>
+            {GUIDE[step]}
+          </p>
+        )}
+        <Sprite name="叉" label={T('回書桌')} onClick={() => void goHome()} className="ct-back" style={backStyle} />
+        <Sprite name="钩" label={OK_LABEL[step]} onClick={next} className="ct-ok" style={{ ...btnSize, left: okLeft }} />
+      </div>
+    </div>
+  );
+  const artDialog = dlg && (
+    <div className="ct-dlg-wrap" onPointerDown={(e) => e.target === e.currentTarget && setDlg(false)}>
+      <aside className="ct-dlg win" role="dialog" aria-label={T('寄件人和收件人')}>
+       <WinFrame>
+        <div className="ct-dlg-modes">
+          {modeBtn('type', T('打字'), '切换键盘', '切换键盘-蓝')}
+          {modeBtn('hand', T('手寫'), '切换手写', '切换手写-蓝')}
+        </div>
+        <div className="ct-dlg-body">
+        <div className="tgroup" style={{ width: '100%' }}>
+          <span className="label">{T('寄件人和收件人')}</span>
+          <div className="envform">
+            {[0, 1].map((g) => (
+              <div className="grp" key={g}>
+                <span className="hint">{g ? T('收件人') : T('寄件人')}</span>
+                {ADDR_FIELDS.slice(g * 3, g * 3 + 3).map(([k, ph, type]) =>
+                  // 寄件人信箱一律是登入的帳號信箱（伺服器寄出時也會用它），不能改
+                  k === 'fromEmail' ? (
+                    <input key={k} data-k={k} type={type} value={app.user?.email ?? env[k]} readOnly />
+                  ) : (
+                    <input key={k} data-k={k} type={type} value={env[k]} placeholder={T(ph)} autoComplete="off" onChange={(e) => saveEnv(k, e.target.value)} />
+                  ),
+                )}
+              </div>
+            ))}
+          </div>
+          <button type="button" className={'btn' + (c.addrOk ? '' : ' primary')} id="addrBtn" onClick={confirmAddr}>
+            {c.addrOk ? T('再看一次地址') : T('確認地址')}
+          </button>
+        </div>
+        </div>
+       </WinFrame>
+      </aside>
+    </div>
+  );
+  confirmRef.current = confirmAddr;
+  const chooseSide = async (side: CardSide) => {
+    const go = sideAsk?.go;
+    setSideAsk(null);
+    await patchCounter({ cardSide: side });
+    if (go) setTimeout(() => confirmRef.current?.(), 60);
+  };
+  const sideBubble = sideAsk && (
+    <Bubble anchor={sideAsk.anchor} title={T('地址寫在哪一面')} onClose={() => setSideAsk(null)} className="ct-side-bubble">
+      <p>{T('地址寫在哪一面')}</p>
+      {(['front', 'back'] as const).map((s) => (
+        <button key={s} type="button" className="nd-language-choice" aria-pressed={sideOf(c) === s} onClick={() => void chooseSide(s)}>
+          {T(s === 'front' ? '這面' : '另一面')}
+        </button>
+      ))}
+    </Bubble>
+  );
   if (!art)
     return (
       <div className="counter">
@@ -1064,12 +1479,12 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     <>
       <Scene className="nd-counter">
         <div className="counter ct-full">
-          <Sprite name="2+-回到封面" label="回封面" onClick={() => nav('/')} className="nd-page-home" />
-          {main}
+          <Sprite name="2+-回到封面" label={T('回封面')} onClick={() => nav('/')} className="nd-page-home" />
+          {artStage}
         </div>
       </Scene>
-      {zoneDone}
-      {side}
+      {artDialog}
+      {sideBubble}
     </>,
     document.getElementById('root') ?? document.body,
   );
@@ -1080,7 +1495,7 @@ function AddrFoot({ onYes }: { onYes: () => Promise<void> }) {
   return (
     <div className="mfoot">
       <button type="button" className="btn" data-close>
-        再看一次
+        {T('再看一次')}
       </button>
       <button
         type="button"
@@ -1093,7 +1508,7 @@ function AddrFoot({ onYes }: { onYes: () => Promise<void> }) {
           setBusy(false);
         }}
       >
-        地址沒錯
+        {T('地址沒錯')}
       </button>
     </div>
   );

@@ -2,6 +2,7 @@
  * 抽屜（字紙冢）裡的舊信紙。D-076：只有「保持完好」一種樣子，揉成團／隨手對摺拿掉了
  * （以前揉過、摺過的舊資料，現在也當成完好的信紙顯示）。
  */
+import { slowSkin } from './art.ts';
 import { anim, INOUT } from './motion.ts';
 import { mountSheet, type ViewSheet } from './paper.ts';
 import { el } from './util.ts';
@@ -12,14 +13,25 @@ export interface TombView {
 
 /** 抽屜裡的一張舊信紙：平放 */
 export function paperObj(it: TombView, w: HTMLElement): HTMLElement {
+  if (slowSkin()) {
+    // 手繪版：跟書桌上的信紙同一套——白底（信紙垫底-标准）、她畫的黑色外框（信纸）、框裡面是信的字；
+    // 框與內容的相對位置跟書桌上一模一樣；整張信紙是 3:4（跟信紙本身同比例），尺寸見 newdesk.css 的 .ds，整張一起縮小（newdesk/Drawer.tsx 的 zoom）。
+    const o = el('div', 'flat2 ds');
+    o.innerHTML = `<div class="ds-white"></div><div class="ds-white ds-ext"></div><div class="ds-frame"></div><div class="ds-frame ds-ext"></div><div class="ds-bottom"></div><div class="ds-content"><div class="ds-sheet"></div></div>`;
+    w.append(o);
+    mountSheet(o.querySelector<HTMLElement>('.ds-sheet')!, it.sheet, DS_CONTENT_W);
+    return o;
+  }
   const o = el('div', 'flat2');
   const th = el('div');
   o.append(th);
   w.append(o);
   mountSheet(th, it.sheet, 140);
-  o.insertAdjacentHTML('beforeend', '<span class="curl"></span>');
   return o;
 }
+
+/** 書桌信紙的內容區寬度：1775 × (1 − 2.6% − 7.4%)，內容的位置見 newdesk.css 的 .ds-content（跟書桌的 .nd-paper-content 同一組數字） */
+const DS_CONTENT_W = 1597;
 
 /** 從抽屜拿起來看：平放的信紙慢慢移到眼前 */
 export async function unfoldFrom(it: TombView, r0: DOMRect, tv: HTMLElement, box: HTMLElement, W: number): Promise<void> {

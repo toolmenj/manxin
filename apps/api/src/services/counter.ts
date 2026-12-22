@@ -119,6 +119,7 @@ async function ensureCounter(db: Db, L: LetterRow, now: number): Promise<Counter
       sealed: pc,
       addrOk: false,
       emode: sh.mode,
+      cardSide: null,
       updatedAt: new Date(now),
     })
     .returning();
@@ -171,6 +172,7 @@ export async function counterDTO(db: Db, c: CounterRow): Promise<CounterDTO> {
     addrOk: c.addrOk,
     etxt,
     emode: c.emode as CounterDTO['emode'],
+    cardSide: like.env === 'card' ? ((c.cardSide as CounterDTO['cardSide']) ?? null) : null,
     missing: missing(like),
   };
 }
@@ -206,6 +208,7 @@ export interface CounterPatch {
   pm?: string;
   pmAttachmentId?: string | null;
   emode?: 'type' | 'hand';
+  cardSide?: 'front' | 'back';
 }
 
 /** 選信封、郵票、郵戳、信封書寫模式 */
@@ -256,6 +259,10 @@ export async function patchCounter(ctx: Ctx, userId: string, letterId: string, b
       } else if (body.pmAttachmentId === null) patch.pmAttachmentId = null;
     }
     if (body.emode !== undefined) patch.emode = body.emode;
+    if (body.cardSide !== undefined) {
+      if (cur.env !== 'card') fail(422, 'INVALID_OP', '只有明信片可以選地址寫在哪一面');
+      patch.cardSide = body.cardSide;
+    }
     return save(ctx, tx, c, patch);
   });
 }

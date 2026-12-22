@@ -122,7 +122,7 @@ export function LoginPage() {
       ) : sent ? (
         <>
           <p>
-            {t('loginSentA')} <b>{sent}</b> {t('loginSentB')}
+            {t('loginSentA')}<b>{sent}</b>{t('loginSentB')}
           </p>
           {app.devOffset !== null && (
             <p className="nd-page-hint">

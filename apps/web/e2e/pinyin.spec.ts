@@ -9,12 +9,12 @@ async function login(page: Page, email: string) {
   await page.goto('/login');
   await page.getByLabel('電子信箱').fill(email);
   await page.getByRole('button', { name: '寄登入信' }).click();
-  await expect(page.getByText('登入信寄到')).toBeVisible();
+  await expect(page.getByText('登入連結已寄到')).toBeVisible();
   const r = await (await page.request.get(`${API}/dev/outbox?to=${encodeURIComponent(email)}`)).json();
   const token = r.mails.find((m: { meta: { kind: string } }) => m.meta.kind === 'login').meta.token;
   await page.goto('/login?token=' + token);
   // D-030：登入連結要按一下才登入（郵件掃描器打開連結不會把它用掉）
-  await page.getByRole('button', { name: '登入如今也慢' }).click();
+  await page.locator('#loginConfirm').click();
   await page.waitForURL('**/desk');
   // 登入後進的是新書桌；這支測試驗的是舊書桌的功能，搬到 /classic/desk 了
   await page.goto('/classic/desk');

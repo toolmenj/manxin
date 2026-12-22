@@ -60,7 +60,6 @@ export {
   normCursor,
   occupancy,
   paperGrid,
-  POSTCARD_BODY_X,
   type HandArea,
   type PaperGrid,
   type PaperRef,
@@ -242,6 +241,9 @@ export interface TripDTO {
   startAt: number;
 }
 
+/** 明信片的地址寫在哪一面：front＝信的這一面，back＝另一面（空白、同樣外框） */
+export type CardSide = 'front' | 'back';
+
 export interface EnvelopeText {
   c: string[];
   s: Stroke[];
@@ -264,6 +266,8 @@ export interface CounterDTO {
   addrOk: boolean;
   etxt: { from: EnvelopeText; to: EnvelopeText };
   emode: WriteMode;
+  /** 明信片的地址寫在哪一面；null＝還沒選。信封類一律 null；舊資料沒有這個欄位也當 null */
+  cardSide: CardSide | null;
   missing: MissingCode[];
 }
 

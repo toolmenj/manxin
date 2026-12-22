@@ -52,8 +52,8 @@ export function cellRect(L: Layout, r: number, u: number, n: number): Rect {
   return L.g.vertical ? { x: L.x0 - (r + 1) * L.lh, y: L.y0 + u * L.uw, w: L.lh, h: n * L.uw } : { x: L.x0 + u * L.uw, y: L.y0 + r * L.lh, w: n * L.uw, h: L.lh };
 }
 
-/** 紙上的一點（px）落在哪一格；超出範圍就貼到最近的格子。明信片右半邊（地址與郵票）回傳 'blocked' */
-export function cellAt(p: PaperRef, L: Layout, x: number, y: number): Cell | 'blocked' {
+/** 紙上的一點（px）落在哪一格；超出範圍就貼到最近的格子（信紙、明信片整張都能寫） */
+export function cellAt(_p: PaperRef, L: Layout, x: number, y: number): Cell {
   const g = L.g;
   let along: number, across: number;
   if (g.vertical) {
@@ -62,7 +62,6 @@ export function cellAt(p: PaperRef, L: Layout, x: number, y: number): Cell | 'bl
   } else {
     along = x - L.x0;
     across = y - L.y0;
-    if (p.kind === 'postcard' && along > g.units * L.uw + L.uw) return 'blocked';
   }
   const fin = (v: number) => (Number.isFinite(v) ? v : 0);
   const row = Math.min(g.maxRows - 1, Math.max(0, fin(Math.floor(across / L.lh))));
@@ -87,8 +86,52 @@ export function placed(sh: Pick<SheetDTO, 'chars' | 'cursor' | 'kind' | 'style'>
 
 const INK = 'rgba(46,52,58,.9)';
 
+/** 塗改（劃線、叉、塗黑、貼膠帶）的底圖與字色 */
+function markStyle(o: CharCell, vertical: boolean): { image: string; hide: boolean } {
+  const lg = (g: string) => `linear-gradient(${vertical ? '90deg,' : ''}${g})`;
+  let layers: string[] = [],
+    hide = false;
+  for (const m of o.m) {
+    if (m.t === 'tape') {
+      layers = ['linear-gradient(#F6F6F1,#F6F6F1)'];
+      hide = true;
+    } else if (m.t === 'blk') {
+      layers = [`linear-gradient(${INK},${INK})`];
+      hide = true;
+    } else if (m.t === 's1') layers.unshift(lg(`transparent 46%,${INK} 46% 54%,transparent 54%`));
+    else if (m.t === 's2') layers.unshift(lg(`transparent 36%,${INK} 36% 42%,transparent 42% 58%,${INK} 58% 64%,transparent 64%`));
+    else if (m.t === 'x') layers.unshift(`linear-gradient(to top right,transparent 47%,${INK} 47% 53%,transparent 53%)`, `linear-gradient(to bottom right,transparent 47%,${INK} 47% 53%,transparent 53%)`);
+  }
+  return { image: layers.join(','), hide };
+}
+
+/** 一串連在一起的英數半形字（含空白）：佔 n 個半格，字照自己的寬度排，整串不超出這 n 格 */
+interface Run {
+  el: HTMLElement;
+  kids: { i: number; el: HTMLElement }[];
+  n: number;
+  x: number;
+  y: number;
+  h: number;
+}
+
 /**
- * 把字畫進 host（絕對定位的 span，一字一個）。回傳每個字的範圍，劃線塗改時用來判斷劃到哪些字。
+ * 英數字不再一字硬塞一個半格（m 很擠、i 很鬆），而是照字形本來的寬度連著排；
+ * 格子還是一字一個半格（換行、打字頭、不疊打的規則不變），所以整串排出來比它佔的格子短就靠左留白，
+ * 比格子長（m、w 很多的字、打字機字型）就把字距收緊到剛好塞進去。
+ */
+function fitRuns(runs: Run[]): void {
+  for (const r of runs) {
+    r.el.style.letterSpacing = '';
+    const natural = r.el.offsetWidth;
+    const room = r.n * (r.el.dataset.uw ? parseFloat(r.el.dataset.uw) : 0);
+    if (natural > 0 && room > 0 && natural > room + 0.5) r.el.style.letterSpacing = `${(room - natural) / r.n}px`;
+  }
+}
+
+/**
+ * 把字畫進 host（絕對定位的 span）。回傳每個字的範圍，劃線塗改時用來判斷劃到哪些字。
+ * 全形字一字一個 span；連在一起的英數半形字合成一串（見 fitRuns）。
  * 顏色只存在這台瀏覽器（後端的字沒有顏色欄位），其他頁面看到的是預設墨色。
  */
 export function renderChars(host: HTMLElement, sh: SheetDTO, opt: { caret: boolean; color: string }): { i: number; r: Rect }[] {
@@ -102,38 +145,62 @@ export function renderChars(host: HTMLElement, sh: SheetDTO, opt: { caret: boole
   const v = L.g.vertical;
   const f = document.createDocumentFragment();
   const boxes: { i: number; r: Rect }[] = [];
-  chars.forEach((o, i) => {
-    if (!o.p || o.c === '\n') return;
-    if (!inkOf(o) && !o.m.length) return;
-    const n = charWidth(o.c, L.g);
-    const r = cellRect(L, o.p[0], o.p[1], n);
-    const s = document.createElement('span');
-    s.className = 'nd-c';
-    s.dataset.i = String(i);
-    s.textContent = o.c;
-    s.style.cssText = `left:${r.x}px;top:${r.y + drop}px;width:${r.w}px;height:${r.h}px`;
-    if (o.m.length) {
-      const lg = (g: string) => `linear-gradient(${v ? '90deg,' : ''}${g})`;
-      let layers: string[] = [],
-        hide = false;
-      for (const m of o.m) {
-        if (m.t === 'tape') {
-          layers = ['linear-gradient(#F6F6F1,#F6F6F1)'];
-          hide = true;
-        } else if (m.t === 'blk') {
-          layers = [`linear-gradient(${INK},${INK})`];
-          hide = true;
-        } else if (m.t === 's1') layers.unshift(lg(`transparent 46%,${INK} 46% 54%,transparent 54%`));
-        else if (m.t === 's2') layers.unshift(lg(`transparent 36%,${INK} 36% 42%,transparent 42% 58%,${INK} 58% 64%,transparent 64%`));
-        else if (m.t === 'x')
-          layers.unshift(`linear-gradient(to top right,transparent 47%,${INK} 47% 53%,transparent 53%)`, `linear-gradient(to bottom right,transparent 47%,${INK} 47% 53%,transparent 53%)`);
-      }
-      if (layers.length) s.style.backgroundImage = layers.join(',');
-      if (hide) s.style.color = 'transparent';
+  const runs: Run[] = [];
+  const natural = (o: CharCell) => !!o.p && !v && o.c !== '\n' && charWidth(o.c, L.g) === 1;
+  const paint = (el: HTMLElement, o: CharCell) => {
+    if (!o.m.length) return;
+    const m = markStyle(o, v);
+    if (m.image) el.style.backgroundImage = m.image;
+    if (m.hide) el.style.color = 'transparent';
+  };
+  let i = 0;
+  while (i < chars.length) {
+    const o = chars[i]!;
+    if (!o.p || o.c === '\n') {
+      i++;
+      continue;
     }
-    boxes.push({ i, r });
-    f.append(s);
-  });
+    if (natural(o)) {
+      // 往後收：同一行、一格接一格的半形字
+      let j = i + 1;
+      while (j < chars.length && natural(chars[j]!) && chars[j]!.p![0] === o.p[0] && chars[j]!.p![1] === chars[j - 1]!.p![1] + 1) j++;
+      const group = chars.slice(i, j);
+      if (group.some((c) => inkOf(c) || c.m.length)) {
+        const r0 = cellRect(L, o.p[0], o.p[1], group.length);
+        const el = document.createElement('span');
+        el.className = 'nd-run';
+        el.dataset.uw = String(L.uw);
+        el.style.cssText = `left:${r0.x}px;top:${r0.y + drop}px;height:${r0.h}px;line-height:${r0.h}px`;
+        const kids: Run['kids'] = [];
+        group.forEach((c, k) => {
+          const s = document.createElement('span');
+          s.className = 'nd-rc';
+          s.dataset.i = String(i + k);
+          s.textContent = c.c === '\t' ? ' ' : c.c;
+          s.style.height = r0.h + 'px';
+          paint(s, c);
+          kids.push({ i: i + k, el: s });
+          el.append(s);
+        });
+        runs.push({ el, kids, n: group.length, x: r0.x, y: r0.y, h: r0.h });
+        f.append(el);
+      }
+      i = j;
+      continue;
+    }
+    if (inkOf(o) || o.m.length) {
+      const r = cellRect(L, o.p[0], o.p[1], charWidth(o.c, L.g));
+      const s = document.createElement('span');
+      s.className = 'nd-c';
+      s.dataset.i = String(i);
+      s.textContent = o.c;
+      s.style.cssText = `left:${r.x}px;top:${r.y + drop}px;width:${r.w}px;height:${r.h}px`;
+      paint(s, o);
+      boxes.push({ i, r });
+      f.append(s);
+    }
+    i++;
+  }
   if (opt.caret) {
     const r = cellRect(L, cursor[0], cursor[1], 2);
     const c = document.createElement('span');
@@ -142,6 +209,18 @@ export function renderChars(host: HTMLElement, sh: SheetDTO, opt: { caret: boole
     f.append(c);
   }
   host.replaceChildren(f);
+  // 量字串的實際寬度（要已經在畫面上才量得到）；字型還在載入就等載完再量一次
+  const kidBoxes = runs.flatMap((r) => r.kids.map((k) => ({ run: r, el: k.el, box: { i: k.i, r: { x: r.x, y: r.y, w: L.uw, h: r.h } } })));
+  boxes.push(...kidBoxes.map((k) => k.box));
+  const measure = () => {
+    fitRuns(runs);
+    for (const k of kidBoxes) k.box.r = { x: k.run.x + k.el.offsetLeft, y: k.run.y, w: k.el.offsetWidth || L.uw, h: k.run.h };
+  };
+  measure();
+  if (runs.length && document.fonts?.ready)
+    void document.fonts.ready.then(() => {
+      if (runs[0]!.el.isConnected) measure();
+    });
   return boxes;
 }
 

@@ -80,7 +80,7 @@ describe('郵局', () => {
     expect(api.calls.find((c) => c.path.endsWith('/trip/box'))?.body).toEqual({ box: 'red' });
   });
 
-  it('櫃台：確認地址前會提醒「如無法收信，退回所需時間很長」', async () => {
+  it('櫃台：確認地址前會提醒「信箱寫錯的話，退信要等很久」', async () => {
     const L = letterOf('小雯：', { trip: trip() });
     const api = fakeApi({
       ...BASE_ROUTES,
@@ -91,10 +91,10 @@ describe('郵局', () => {
     renderPage(<PostPage />, '/post');
     await screen.findByText('社區郵局・櫃台');
     fireEvent.click(screen.getByRole('button', { name: '確認地址' }));
-    expect(await screen.findByText('如無法收信，退回所需時間很長。')).toBeInTheDocument();
+    expect(await screen.findByText('信箱寫錯，退信要等很久。')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '地址沒錯' }));
     await waitFor(() => expect(api.calls.some((c) => c.path.endsWith('/confirm-address'))).toBe(true));
-    await waitFor(() => expect(screen.getByRole('button', { name: '地址確認過了・再看一次' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '再看一次地址' })).toBeInTheDocument());
   });
 });
 
@@ -122,12 +122,12 @@ const ship = (o: Partial<ShipmentDTO> = {}): ShipmentDTO => ({
 });
 
 describe('追蹤', () => {
-  it('運送中：送達前不透露送達時間，計算明細也還沒有', async () => {
+  it('運送中：到了才知道送達時間，計算明細也還沒有', async () => {
     fakeApi({ ...BASE_ROUTES, 'GET /shipments': { shipments: [ship()] } });
     renderPage(<TrackPage />, '/track');
-    expect(await screen.findByText('送達前不透露')).toBeInTheDocument();
+    expect(await screen.findByText('到了才知道')).toBeInTheDocument();
     expect(screen.getAllByText('運送中').length).toBeGreaterThan(0);
-    expect(screen.getByText(/送達之後，這裡會列出實際怎麼算的/)).toBeInTheDocument();
+    expect(screen.queryByText(/送達之後，這裡會列出實際怎麼算的/)).toBeNull();
     expect(screen.getByText('已交寄（綠色郵筒・普通）')).toBeInTheDocument();
   });
 
@@ -147,7 +147,7 @@ describe('追蹤', () => {
     expect(await screen.findByText(/基礎時間/)).toHaveTextContent('3 天');
     expect(screen.getByText('跨區域', { exact: false })).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('正確的收件信箱'), { target: { value: 'wen2@example.org' } });
-    fireEvent.click(screen.getByRole('button', { name: '修改並重新投遞' }));
+    fireEvent.click(screen.getByRole('button', { name: '改信箱並重寄' }));
     await waitFor(() => expect(api.calls.find((c) => c.path.endsWith('/recipient-email'))?.body).toEqual({ email: 'wen2@example.org' }));
     await waitFor(() => expect(screen.getAllByText('改寄中').length).toBeGreaterThan(0));
   });
@@ -158,7 +158,7 @@ describe('追蹤', () => {
       'GET /shipments': { shipments: [ship({ state: 'returned', returnPostmark: { place: '臺南東區', shape: 2, color: '#2B3F73', date: '115.11.20' }, returnedAt: NOW })] },
     });
     renderPage(<TrackPage />, '/track');
-    expect(await screen.findByText(/郵戳依目的地「臺南東區」產生/)).toBeInTheDocument();
+    expect(await screen.findByText(/郵戳依目的地「臺南東區」而定/)).toBeInTheDocument();
     expect(document.querySelector('.returned .pmark')).toHaveAttribute('aria-label', '退件郵戳：臺南東區 115.11.20');
   });
 });

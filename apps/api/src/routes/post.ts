@@ -62,6 +62,7 @@ export async function postRoutes(app: FastifyInstance) {
             pm: enm('date', 'wave'),
             pmAttachmentId: uuidOrNull,
             emode: enm('type', 'hand'),
+            cardSide: enm('front', 'back'),
           }),
         },
       },

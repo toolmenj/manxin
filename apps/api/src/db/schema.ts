@@ -265,6 +265,8 @@ export const counters = pgTable('counters', {
   sealed: boolean('sealed').notNull().default(false),
   addrOk: boolean('addr_ok').notNull().default(false),
   emode: text('emode').notNull(),
+  /** 明信片的地址寫在哪一面：front＝信的這一面，back＝另一面（空白、同樣外框）；null＝還沒選（只有明信片用） */
+  cardSide: text('card_side'),
   updatedAt: ts('updated_at').notNull(),
 });
 

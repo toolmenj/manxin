@@ -1,6 +1,6 @@
 /**
  * 從頭走到尾：登入 → 書桌打字（退格、復原無效）→ 郵局櫃台（不用選地點、不用等）
- * → 櫃台（確認地址、摺信、裝信、封口、貼郵票、投郵筒）→ 追蹤 → 快轉到送達
+ * → 櫃台（選信封、裝信、填地址、貼郵票、蓋郵戳、投郵筒）→ 追蹤 → 快轉到送達
  * → 收件人開信（翻面、打開信封、收進抽屜）→ 寄件人看到已簽收。
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -11,12 +11,12 @@ async function login(page: Page, email: string) {
   await page.goto('/login');
   await page.getByLabel('電子信箱').fill(email);
   await page.getByRole('button', { name: '寄登入信' }).click();
-  await expect(page.getByText('登入信寄到')).toBeVisible();
+  await expect(page.getByText('登入連結已寄到')).toBeVisible();
   const r = await (await page.request.get(`${API}/dev/outbox?to=${encodeURIComponent(email)}`)).json();
   const token = r.mails.find((m: { meta: { kind: string } }) => m.meta.kind === 'login').meta.token;
   await page.goto('/login?token=' + token);
   // D-030：登入連結要按一下才登入（郵件掃描器打開連結不會把它用掉）
-  await page.getByRole('button', { name: '登入如今也慢' }).click();
+  await page.locator('#loginConfirm').click();
   await page.waitForURL('**/desk');
   // 登入後進的是新書桌；這支測試驗的是舊書桌的功能，搬到 /classic/desk 了
   await page.goto('/classic/desk');
@@ -41,6 +41,28 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.up();
 }
 
+/** 填寫視窗：填好寄件人、收件人，按「確認地址」→「地址沒錯」 */
+async function fillAddress(page: Page, to: string, side?: '這面' | '另一面') {
+  await expect(page.locator('.ct-dlg')).toBeVisible();
+  for (const [k, v] of [['fromName', '阿哲'], ['fromAddr', '臺北市大安區'], ['toName', '小雯'], ['toEmail', to], ['toAddr', '臺南市東區']] as const)
+    await page.locator(`input[data-k="${k}"]`).fill(v);
+  await page.locator('#addrBtn').click();
+  // 明信片：先選地址寫在哪一面，選完接著確認
+  if (side) await page.locator('.ct-side-bubble').getByRole('button', { name: side, exact: true }).click();
+  await page.locator('#addrYes').click();
+}
+
+/** 用 API 寫好一封信、拿到櫃台，再打開櫃台畫面 */
+async function atCounter(page: Page, kind: 'letter' | 'postcard') {
+  const L = await (await page.request.post(`${API}/letters`, { data: { kind } })).json();
+  await page.request.post(`${API}/letters/${L.id}/sheet/chars`, { data: { text: '風景很好。' } });
+  const r = await page.request.post(`${API}/letters/${L.id}/trip`);
+  expect(r.ok()).toBe(true);
+  await page.goto('/post');
+  await expect(page.locator('.ct-stage')).toBeVisible();
+  return L.id as string;
+}
+
 test.afterAll(async ({ request }) => {
   await request.post(`${API}/dev/clock`, { data: { reset: true } });
 });
@@ -55,6 +77,8 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   page.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text()); });
   // 每次用新的帳號，測試可以重跑（後端沿用同一個 PGlite 也不互相干擾）
   const stamp = Date.now().toString(36);
+  const bad: string[] = [];
+  page.on('response', (r) => { if (r.status() === 400) bad.push(r.url()); });
   const me = `e2e-${stamp}@example.com`;
   const to = `r-${stamp}@example.org`;
   await login(page, me);
@@ -79,78 +103,44 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   /* ---------- 郵局：寫完直接到櫃台（沒有選地點、交通方式、倒數了） ---------- */
   await page.getByRole('button', { name: '裝進信封 →' }).click();
   await page.waitForURL('**/post');
-  await expect(page.locator('.ct-head')).toContainText('櫃台');
+  await expect(page.locator('.nd-counter')).toBeVisible();
   await expect(page.locator('.place')).toHaveCount(0);
   await expect(page.locator('#cd')).toHaveCount(0);
 
-  /* ---------- 櫃台 ---------- */
-  // 手繪版桌上只有圖：沒填資料之前，後面的步驟都不能做（點信紙想裝信，會先跳出填寫視窗）
-  await page.locator('[data-pick="paper"]').click();
-  await expect(page.locator('#toast')).toContainText('先填好寄件人和收件人');
-  await expect(page.locator('.ct-dlg')).toBeVisible();
-  await page.locator('.ct-dlg-x').click();
-  await expect(page.locator('.ct-dlg')).toHaveCount(0);
+  /* ---------- 櫃台：選信封 → 看信 → 裝進信封 → 填地址 → 貼郵票、蓋郵戳 → 拖進郵筒 ---------- */
+  const stage = page.locator('.ct-stage');
+  await expect(stage).toHaveAttribute('data-step', 'choose');
+  // 信封一定要自己選：還沒選就按對鉤，停在原地
+  await page.locator('[data-pick="env:kraft"]').click();
+  await expect(stage).toHaveAttribute('data-step', 'read');
+  await expect(page.locator('.ct-read')).toContainText('Slow');
+  await page.locator('.ct-ok').click(); // 裝進信封
+  await expect(stage).toHaveAttribute('data-step', 'addr', { timeout: 30_000 });
   // 點信封：打開填寄件人、收件人的視窗
   await page.locator('#ctEnv').click();
-  await page.locator('input[data-k="fromName"]').fill('阿哲');
-  await page.locator('input[data-k="fromAddr"]').fill('臺北市大安區');
-  await page.locator('input[data-k="toName"]').fill('小雯');
-  await page.locator('input[data-k="toEmail"]').fill(to);
-  await page.locator('input[data-k="toAddr"]').fill('臺南市東區');
-  await page.getByRole('button', { name: '確認地址' }).click();
-  await page.getByRole('button', { name: '地址沒錯' }).click();
-  await expect(page.locator('#steps li').first()).toHaveClass(/ok/);
+  await fillAddress(page, to);
+  await expect(stage).toHaveAttribute('data-step', 'post');
   await expect(page.locator('.ct-dlg')).toHaveCount(0); // 確認完視窗自己收起來
 
-  // 三個步驟：確認地址（做完了）→ 裝進信封 → 拖進郵筒
-  await expect(page.locator('#steps li')).toHaveText(['✓ 確認地址', '2 裝進信封', '3 拖進郵筒']);
-
-  // 信封、郵票、郵戳章：點一下換下一種
-  await page.evaluate(() => scrollTo(0, 0));
-  // 手繪版只有組員畫的兩種信封、五張郵票；一進櫃台是牛皮紙信封和五分郵票
-  await expect(page.locator('#envName')).toContainText('牛皮紙信封');
-  // 換信封：點收納架上畫的那一種
-  for (const [pick, name] of [['env:wax', '半透明信封'], ['env:kraft', '牛皮紙信封']] as const) {
-    await page.locator(`[data-pick="${pick}"]`).click();
-    await expect(page.locator('#envName')).toContainText(name);
-  }
-  await expect(page.locator('#trayInfo')).toContainText('郵票：五分');
-  // 郵票：點收納架上的那一張就是選它；郵戳章收在櫃子裡，點一下換一種
-  await page.locator('[data-pick="stamp:s6"]').click();
-  await expect(page.locator('#trayInfo')).toContainText('郵票：六分');
-  await expect(page.locator('#trayInfo')).toContainText('郵戳：圓形日戳');
-  await page.locator('#shelfPm').click();
-  await expect(page.locator('#trayInfo')).toContainText('郵戳：波浪機戳');
-  await expect(page.getByText('郵票貼好了。')).toHaveCount(0); // 點一下只是選，沒有貼上去
-
-  // 裝進信封：按一下，放進去、封口（不用自己摺）
-  await page.locator('[data-pick="paper"]').click(); // 點收納架上的信紙＝裝進信封
-  // 中間的提示（放進去了 → 封好了）一閃就換下一句，不逐句等；等按鈕變成「裝好、封好了」，再對照後端
-  await expect(page.locator('#steps li').nth(1)).toHaveClass(/ok/, { timeout: 30_000 });
-  await expect(page.getByRole('button', { name: '裝好、封好了' })).toBeDisabled({ timeout: 30_000 });
-  // 對照後端：放進去了、封好了；信封、郵票、郵戳是剛才點選的；摺信的資料不再回傳
-  const drafting = (await (await page.request.get('/api/letters?status=drafting')).json()).letters as { id: string }[];
-  const ct = await (await page.request.get('/api/letters/' + drafting[0]!.id + '/counter')).json();
-  expect(['folds' in ct, ct.inserted, ct.sealed, ct.env, ct.stamp, ct.pm]).toEqual([false, true, true, 'kraft', 's6', 'wave']);
-
-  // 貼郵票：拖到信封右上角（等封口翻面的動畫停下來，信封和郵票都在畫面裡）
-  await page.evaluate(() => scrollTo(0, 0));
-  await expect.poll(async () => (await page.locator('#ctEnv .envf').boundingBox())?.width ?? 0).toBeGreaterThan(200);
+  // 直接從收納架上把六分郵票拖到信封右上角
   const env = (await page.locator('#ctEnv .envf').boundingBox())!;
-  // 直接從收納架上把那張郵票拖到信封上
   const st = (await page.locator('[data-pick="stamp:s6"]').boundingBox())!;
   await drag(page, { x: st.x + st.width / 2, y: st.y + st.height / 2 }, { x: env.x + env.width * 0.85, y: env.y + env.height * 0.3 });
-  await expect(page.getByText('郵票貼好了。')).toBeVisible();
+  await expect(page.locator('#ctEnv .ev-stamp')).toBeVisible();
+  // 郵戳沒蓋：按對鉤會補蓋
+  await page.locator('.ct-ok').click();
+  await expect(page.locator('#ctEnv .ev-pm')).toBeVisible();
+  // 對照後端：放進去了、封好了；信封、郵票是剛才選的；摺信的資料不再回傳
+  const drafting = (await (await page.request.get('/api/letters?status=drafting')).json()).letters as { id: string }[];
+  const ct = await (await page.request.get('/api/letters/' + drafting[0]!.id + '/counter')).json();
+  expect(['folds' in ct, ct.inserted, ct.sealed, ct.env, ct.stamp, !!ct.pmPos]).toEqual([false, true, true, 'kraft', 's6', true]);
 
-  // 投郵筒：把信封拖進投遞口
-  await page.evaluate(() => scrollTo(0, 0));
-  // 真人常抓著信封邊緣、把手指放到郵筒身上（不一定對準投信口）：這樣也要投得進去
+  // 投郵筒：真人常抓著信封邊緣、把手指放到郵筒身上（不一定對準投信口），這樣也要投得進去
   const box = (await page.locator('#ctBox .pbx').boundingBox())!;
   const ev = (await page.locator('#ctEnv').boundingBox())!;
   await drag(page, { x: ev.x + 24, y: ev.y + ev.height / 2 }, { x: box.x + box.width / 2, y: box.y + box.height * 0.7 }, 20);
-  // 信順著黑色投信口滑進去就寄出了；手繪版沒有「郵差來收信」那一段程式畫的過場，直接到追蹤頁
   await expect(page.locator('.scene')).toHaveCount(0);
-  await page.waitForURL(/\/track\/RR\d{9}TW/, { timeout: 30_000 });
+  await page.waitForURL(/\/track\/RR\d{9}(TW|SS)/, { timeout: 30_000 });
   const no = page.url().split('/').pop()!;
   await expect(page.locator('.detail .chip').first()).toHaveText('運送中');
 
@@ -165,12 +155,12 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   await expect(page.locator('.calc')).toContainText('基礎時間');
 
   /* ---------- 收件人：開信 ---------- */
-  await page.getByRole('button', { name: '到收件人的信箱看看' }).click();
+  await page.locator('#signBtn').click();
   await page.waitForURL(/\/r\//);
   await expect(page.locator('.rv-head')).toContainText('阿哲寄來的信');
   // D-030：打開連結不算簽收，要按「收下」
-  await page.getByRole('button', { name: '收下這封信' }).click();
-  await page.getByRole('button', { name: '翻到背面' }).click();
+  await page.locator('#rvTake').click();
+  await page.locator('#rvFlip').click();
   await expect(page.locator('#rvEnv .envb')).toBeVisible();
   // 沒有開信刀、手撕、倒出來、攤開了：按「打開信封」就看得到信
   await expect(page.locator('#rvTool')).toHaveCount(0);
@@ -180,7 +170,15 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
   await expect(page.locator('#rvLetter .crease-art')).toHaveCount(1);
   await expect(page.locator('#rvLetter .crease-h')).toHaveCount(0);
   await page.getByRole('button', { name: '收進抽屜' }).click();
-  await expect(page.locator('#toast')).toContainText('收進');
+  await expect(page.locator('.rv-tools')).toContainText('已收進抽屜');
+  // 抽屜裡看得到剛收的信
+  await page.locator('#rvDrawer').click();
+  await page.waitForURL('**/drawer');
+  await expect(page.locator('.nd-drawer-loading')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/drawer.png' });
+  await page.goBack();
+
+  expect(bad).toEqual([]); // 換頁途中不會拿下一頁的網址去查信
 
   // 寄件人的追蹤頁：已簽收
   await page.goto('/track/' + no);
@@ -188,3 +186,45 @@ test('寫信 → 郵局 → 寄出 → 快轉 → 收信開信', async ({ page }
 });
 });
 }
+
+test('硫酸紙信封：不貼郵票，壓了火漆才投得進去', async ({ page }) => {
+  const stamp = Date.now().toString(36);
+  await login(page, `wax-${stamp}@example.com`);
+  await atCounter(page, 'letter');
+  const stage = page.locator('.ct-stage');
+  await page.locator('[data-pick="env:wax"]').click();
+  await page.locator('.ct-ok').click();
+  await expect(stage).toHaveAttribute('data-step', 'addr', { timeout: 30_000 });
+  await page.locator('#ctEnv').click();
+  await fillAddress(page, `rw-${stamp}@example.org`);
+  await expect(stage).toHaveAttribute('data-step', 'post');
+  await expect(page.locator('[data-pick^="stamp:"]')).toHaveCount(0);
+  await page.locator('.ct-ok').click(); // 壓火漆
+  await expect(page.locator('#ctEnv .ev-waxseal')).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: 'test-results/counter-wax.png' });
+  await expect(page.locator('.ct-ok')).toHaveAttribute('aria-label', '投進郵筒');
+  await page.locator('.ct-ok').click();
+  await page.waitForURL(/\/track\/RR\d{9}(TW|SS)/, { timeout: 30_000 });
+});
+
+for (const [side, want] of [['這面', 'front'], ['另一面', 'back']] as const)
+  test(`明信片：地址寫在${side}，寄得出去`, async ({ page }) => {
+    const stamp = Date.now().toString(36);
+    await login(page, `card-${want}-${stamp}@example.com`);
+    const id = await atCounter(page, 'postcard');
+    const stage = page.locator('.ct-stage');
+    await expect(stage).toHaveAttribute('data-step', 'addr');
+    // 像人一樣點在卡片中央
+    await expect(page.locator('#ctEnv .cf-frame')).toBeVisible();
+    const card = (await page.locator('#ctEnv .cf-frame').boundingBox())!;
+    await page.mouse.click(card.x + card.width / 2, card.y + card.height / 2);
+    await fillAddress(page, `rc-${stamp}@example.org`, side);
+    await expect(stage).toHaveAttribute('data-step', 'post');
+    expect((await (await page.request.get(`${API}/letters/${id}/counter`)).json()).cardSide).toBe(want);
+    await page.locator('.ct-ok').click(); // 貼郵票、蓋郵戳
+    await expect(page.locator('#ctEnv .ev-pm')).toBeVisible();
+    await page.screenshot({ path: `test-results/counter-card-${want}.png` });
+    await expect(page.locator('.ct-ok')).toHaveAttribute('aria-label', '投進郵筒');
+    await page.locator('.ct-ok').click();
+    await page.waitForURL(/\/track\/RR\d{9}(TW|SS)/, { timeout: 30_000 });
+  });
