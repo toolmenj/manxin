@@ -3,6 +3,8 @@ import multipart from '@fastify/multipart';
 import { DEFAULT_CALENDAR, type Calendar } from '@manxin/engine';
 import type { UserDTO } from '@manxin/shared';
 import { sql } from 'drizzle-orm';
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { Clock } from './clock.ts';
 import type { Config } from './config.ts';
@@ -194,9 +196,29 @@ export async function buildApp(o: BuildOptions): Promise<FastifyInstance> {
       index: false,
       setHeaders: (res: FastifyReply, filePath: string) => {
         // Vite 建置的檔名帶雜湊，可以長期快取；index.html 每次都要重新確認
-        res.header('cache-control', /[\\/]assets[\\/]/.test(filePath) ? 'public, max-age=31536000, immutable' : 'no-cache');
+        // 手繪圖（newart）檔名沒有雜湊：一小時內直接用，之後先用舊的、背景再確認
+        const art = /[\\/]newart[\\/]/.test(filePath);
+        res.header('cache-control', /[\\/]assets[\\/]/.test(filePath) ? 'public, max-age=31536000, immutable' : art ? 'public, max-age=3600, stale-while-revalidate=604800' : 'no-cache');
+        if (art && /\.(png|webp)$/.test(filePath)) res.header('vary', 'Accept');
       },
     });
+
+    // 大張的手繪圖在建映像檔時另外轉了一份 WebP（同名加 .webp，見 Dockerfile），瀏覽器收得下就給小的；網址與原圖都不變
+    const artDir = path.join(cfg.webDir, 'newart');
+    const webp = new Set(existsSync(artDir) ? readdirSync(artDir).filter((f) => f.endsWith('.png.webp')) : []);
+    if (webp.size)
+      app.addHook('onRequest', async (req, reply) => {
+        const m = /^\/newart\/([^/?]+\.png)(?:\?|$)/.exec(req.url);
+        if (!m || (req.method !== 'GET' && req.method !== 'HEAD') || !/image\/webp/.test(req.headers.accept ?? '')) return;
+        let name: string;
+        try {
+          name = decodeURIComponent(m[1]!) + '.webp';
+        } catch {
+          return;
+        }
+        // 只給啟動時列出來的檔，不拿網址去拼路徑
+        if (webp.has(name)) return reply.type('image/webp').sendFile('newart/' + name);
+      });
   }
 
   const apiPrefix = cfg.apiPrefix;
@@ -222,6 +244,15 @@ export async function buildApp(o: BuildOptions): Promise<FastifyInstance> {
 export async function requireUser(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (!req.user) {
     await reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: '請先登入' } });
+  }
+}
+
+/** 要正式登入（有信箱）才能用的路由：暫時帳號（D-056）只能寫信，去郵局、寄信、收信、帳號設定都擋下來 */
+export async function requireMember(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (!req.user) {
+    await reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: '請先登入' } });
+  } else if (req.user.guest) {
+    await reply.status(403).send({ error: { code: 'LOGIN_REQUIRED', message: '這一步要先用信箱登入' } });
   }
 }
 

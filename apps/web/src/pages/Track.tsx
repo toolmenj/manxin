@@ -3,16 +3,18 @@
  * 狀態、事件、送達時間、可改次數全部用後端回傳的結果；前端不重算。
  * 沒登入（或不是自己寄的）時，用公開查詢 GET /track/:no，信箱會遮起來。
  */
-import type { ShipState, ShipmentDTO, TrackDTO } from '@manxin/shared';
+import type { SheetDTO, ShipState, ShipmentDTO, TrackDTO } from '@manxin/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { api, attachmentUrl, isApiError, type OutboxMail } from '../api/client.ts';
-import { Empty, Html, SheetThumb } from '../components/common.tsx';
+import { api, isApiError, type OutboxMail } from '../api/client.ts';
+import { Empty, Html } from '../components/common.tsx';
+import { TrackMap } from '../components/TrackMap.tsx';
 import { returnPostmarkSVG } from '../lib/art.ts';
-import { viewSheet, type ViewSheet } from '../lib/paper.ts';
 import { fmt, hrs } from '../lib/time.ts';
-import { hash, okMail, spaced } from '../lib/util.ts';
+import { okMail, spaced } from '../lib/util.ts';
 import { deliveryLinks, useApp } from '../state/app.tsx';
+import { T, TE, TT } from '../newdesk/i18n.ts';
+import { SentLetterView } from '../newdesk/SentLetterView.tsx';
 
 export const STATE: Record<ShipState, [string, string]> = {
   transit: ['運送中', 'go'],
@@ -61,7 +63,7 @@ export function TrackPage() {
       .then(setPub)
       .catch((e) => {
         setPub(null);
-        app.toast(isApiError(e, 'NOT_FOUND') ? '查無此單號。' : (e as Error).message);
+        app.toast(isApiError(e, 'NOT_FOUND') ? T('找不到這個單號。') : (e as Error).message);
       });
   }, [paramNo, ships, app.timeVersion, app]);
 
@@ -71,13 +73,13 @@ export function TrackPage() {
     nav('/track/' + v);
   };
 
-  if (err) return <Empty title="查不到">{err}</Empty>;
-  if (!ships) return <p className="hint">查詢中…</p>;
+  if (err) return <Empty title={T('查不到')}>{err}</Empty>;
+  if (!ships) return <p className="hint">{T('查詢中…')}</p>;
   if (!ships.length && !pub && !paramNo && app.user)
     return (
-      <Empty title="還沒寄過信">
+      <Empty title={T('還沒寄過信')}>
         <button type="button" className="btn primary" onClick={() => nav('/desk')}>
-          去書桌
+          {T('去書桌')}
         </button>
       </Empty>
     );
@@ -94,9 +96,9 @@ export function TrackPage() {
             search();
           }}
         >
-          <input id="q" placeholder="輸入單號，例如 RR12345678 9TW" aria-label="查詢單號" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input id="q" placeholder={T('輸入單號，例如 RR12345678 9SS')} aria-label={T('查詢單號')} value={q} onChange={(e) => setQ(e.target.value)} />
           <button type="submit" className="btn" id="qBtn">
-            查詢
+            {T('查詢')}
           </button>
         </form>
         <div className="ships">
@@ -108,13 +110,13 @@ export function TrackPage() {
                   <span className="no">{spaced(s.no)}</span>
                 </span>
                 <span className="row">
-                  <span>給 {s.env.toName || s.env.toEmail}</span>
-                  <span className={'chip ' + c}>{l}</span>
+                  <span>{TT('給 {x}', { x: s.env.toName || s.env.toEmail })}</span>
+                  <span className={'chip ' + c}>{T(l)}</span>
                 </span>
               </button>
             );
           })}
-          {!app.user && <p className="hint">登入後，這裡會列出你寄過的信。沒登入也可以用單號查詢（信箱會遮起來）。</p>}
+          {!app.user && <p className="hint">{T('登入後，這裡會列出寄過的信。沒登入也能用單號查，信箱會遮住。')}</p>}
         </div>
       </div>
       {sel ? <ShipDetail key={sel.no} ship={sel} onShip={(s) => setShips((x) => x?.map((y) => (y.no === s.no ? s : y)) ?? null)} /> : pub ? <PublicDetail t={pub} /> : <div className="detail" />}
@@ -122,37 +124,24 @@ export function TrackPage() {
   );
 }
 
+/** 上面一張地圖畫路線與目前狀態（components/TrackMap.tsx） */
 function Route({ stops, reached, state }: { stops: string[]; reached: number; state: ShipState }) {
-  return (
-    <div className="route">
-      <ol>
-        {stops.map((s, i) => (
-          <li key={i} className={`${i <= reached ? 'done' : ''} ${i === Math.min(reached, stops.length - 1) && state === 'transit' ? 'now' : ''}`}>
-            <span className="p"></span>
-            <span>{s}</span>
-          </li>
-        ))}
-        <li className={state !== 'transit' ? 'done' : ''}>
-          <span className="p"></span>
-          <span>收件人信箱</span>
-        </li>
-      </ol>
-    </div>
-  );
+  return <TrackMap stops={stops} reached={reached} state={state} label={T(STATE[state][0])} />;
 }
 
+/** 下面一條直的時間線，由新到舊：最新的一筆最醒目，每筆是「發生什麼事＋時間」，底下一行地點 */
 function Timeline({ events }: { events: TrackDTO['events'] }) {
   return (
     <div className="section">
-      <span className="label">物流紀錄</span>
-      <ul className="tl">
+      <span className="label">{T('物流紀錄')}</span>
+      <ul className="tl tl-v">
         {events.map((e, i) => (
-          <li key={i} className={e.k || ''}>
-            <time>{fmt(e.t)}</time>
-            <div>
-              <div className="tx">{e.tx}</div>
-              <div className="pl">{e.pl}</div>
+          <li key={i} className={(e.k || '') + (i === 0 ? ' latest' : '')}>
+            <div className="tl-head">
+              <span className="tx">{TE(e.tx)}</span>
+              <time>{fmt(e.t)}</time>
             </div>
+            <div className="pl">{TE(e.pl)}</div>
           </li>
         ))}
       </ul>
@@ -166,12 +155,12 @@ function PublicDetail({ t }: { t: TrackDTO }) {
     <div className="detail">
       <div className="dhead">
         <div>
-          <span className="label">虛擬快遞單號</span>
+          <span className="label">{T('虛擬快遞單號')}</span>
           <div className="bigno">{spaced(t.no)}</div>
         </div>
-        <span className={'chip ' + cls}>{lab}</span>
+        <span className={'chip ' + cls}>{T(lab)}</span>
       </div>
-      <p className="hint">公開查詢：信箱已遮起來。寄件人登入後可以看完整資料、改收件信箱。</p>
+      <p className="hint">{T('信箱已遮住。寄件人登入後能看完整資料、改收件信箱。')}</p>
       <Route stops={t.stops} reached={t.reached} state={t.state} />
       <Timeline events={t.events} />
     </div>
@@ -181,7 +170,8 @@ function PublicDetail({ t }: { t: TrackDTO }) {
 function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentDTO) => void }) {
   const app = useApp();
   const nav = useNavigate();
-  const { toast, openModal } = app;
+  const { toast } = app;
+  const [viewing, setViewing] = useState<SheetDTO | null>(null);
   const [newMail, setNewMail] = useState(ship.curEmail);
   const [mails, setMails] = useState<OutboxMail[] | null>(null);
   const [recvLink, setRecvLink] = useState<string | null>(null);
@@ -203,33 +193,7 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
   const showLetter = async () => {
     try {
       const L = await api.getLetter(ship.letterId);
-      const vs: ViewSheet = viewSheet(L.sheet, attachmentUrl);
-      const W = Math.min(560, innerWidth - 80);
-      openModal({
-        content: (
-          <>
-            <div className="mhead">
-              <b>寄出的信（寄件人副本）</b>
-              <button type="button" className="btn small" data-close>
-                關閉
-              </button>
-            </div>
-            <div className="mcenter">
-              <SheetThumb sheet={vs} width={W} env={ship.env} />
-            </div>
-            {L.attachments.length > 0 && (
-              <div className="atts">
-                {L.attachments.map((a) => (
-                  <div key={a.id} className="att" style={{ ['--r' as string]: (hash(a.id) % 9) - 4 + 'deg' }}>
-                    <span className="clip"></span>
-                    <img src={attachmentUrl(a.id)} alt="附件照片" />
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
-        ),
-      });
+      setViewing(L.sheet);
     } catch (e) {
       toast((e as Error).message);
     }
@@ -238,17 +202,17 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
   const edit = async () => {
     const v = newMail.trim();
     if (!okMail(v)) {
-      toast('信箱格式不對，像 name@example.com 這樣。');
+      toast(T('信箱要寫成 name@example.com 這樣。'));
       return;
     }
     if (v === ship.curEmail) {
-      toast('跟原本的信箱一樣。');
+      toast(T('和原本的信箱一樣。'));
       return;
     }
     try {
       const s = await api.editRecipientEmail(ship.no, v);
       onShip(s);
-      toast('改好了，會重新投遞到 ' + v);
+      toast(TT('改好了，會重新投遞到 {x}', { x: v }));
     } catch (e) {
       toast((e as Error).message);
     }
@@ -258,48 +222,49 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
 
   return (
     <div className="detail">
+      {viewing && <SentLetterView sheet={viewing} onClose={() => setViewing(null)} />}
       <div className="dhead">
         <div>
-          <span className="label">虛擬快遞單號</span>
+          <span className="label">{T('虛擬快遞單號')}</span>
           <div className="bigno">{spaced(ship.no)}</div>
         </div>
         <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span className={'chip ' + cls}>{lab}</span>
+          <span className={'chip ' + cls}>{T(lab)}</span>
           <button
             type="button"
             className="btn small"
             id="cpNo"
             onClick={() =>
               navigator.clipboard?.writeText(ship.no).then(
-                () => toast('單號已複製。'),
-                () => toast('沒辦法自動複製，請手動選取：' + ship.no),
-              ) ?? toast('沒辦法自動複製，請手動選取：' + ship.no)
+                () => toast(T('單號已複製。')),
+                () => toast(TT('複製不了。手動選取：{x}', { x: ship.no })),
+              ) ?? toast(TT('複製不了。手動選取：{x}', { x: ship.no }))
             }
           >
-            複製單號
+            {T('複製單號')}
           </button>
           <button type="button" className="btn small" id="viewL" onClick={() => void showLetter()}>
-            看信
+            {T('看信')}
           </button>
         </span>
       </div>
       <div className="kv">
         <div>
-          <span className="label">交寄</span>
+          <span className="label">{T('交寄')}</span>
           <b>{fmt(ship.sentAt)}</b>
         </div>
         <div>
-          <span className="label">{ship.deliverAt ? '送達' : '預計送達'}</span>
-          <b>{ship.deliverAt ? fmt(ship.deliverAt) : '送達前不透露'}</b>
+          <span className="label">{ship.deliverAt ? T('送達') : T('預計送達')}</span>
+          <b>{ship.deliverAt ? fmt(ship.deliverAt) : T('到了才知道')}</b>
         </div>
         <div>
-          <span className="label">寄件人</span>
+          <span className="label">{T('寄件人')}</span>
           <span>
             {ship.env.fromName || ''} {ship.env.fromEmail}
           </span>
         </div>
         <div>
-          <span className="label">收件人</span>
+          <span className="label">{T('收件人')}</span>
           <span>
             {ship.env.toName || ''} {ship.curEmail}
           </span>
@@ -310,11 +275,11 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
         <div className="returned">
           <div className="mini-env">
             <Html className="pm" html={returnPostmarkSVG(ship.returnPostmark, ship.no)} />
-            <span style={{ fontSize: 12, opacity: 0.75 }}>退回</span>
-            <span>{ship.env.fromName || ship.env.fromEmail} 收</span>
+            <span style={{ fontSize: 12, opacity: 0.75 }}>{T('退回')}</span>
+            <span>{TT('{x} 收', { x: ship.env.fromName || ship.env.fromEmail })}</span>
           </div>
           <p className="hint" style={{ maxWidth: '36ch' }}>
-            郵戳依目的地「{ship.returnPostmark.place}」產生，日期用民國紀年。不同目的地的郵戳形狀和墨色不一樣。
+            {TT('郵戳依目的地「{x}」而定，日期是公元。', { x: ship.returnPostmark.place })}
           </p>
         </div>
       )}
@@ -324,23 +289,24 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
             {st === 'waiting' ? (
               recvLink ? (
                 <button type="button" className="btn" id="signBtn" onClick={() => nav('/r/' + recvLink)}>
-                  到收件人的信箱看看
+                  {T('去收件人信箱')}
                 </button>
               ) : (
-                <span className="hint">已經投遞到收件人信箱，等對方親手拆開。</span>
+                <span className="hint">{T('已投進收件人的信箱，等對方拆開。')}</span>
               )
             ) : (
-              <span className="hint">改寄中，{fmt(ship.curDeliver)} 重新投遞。</span>
+              <span className="hint">{TT('改寄中，{x} 重新投遞。', { x: fmt(ship.curDeliver) })}</span>
             )}
           </div>
           {ship.editsLeft > 0 && (
             <div className="editbox">
-              <input id="newMail" type="email" placeholder="正確的收件信箱" value={newMail} onChange={(e) => setNewMail(e.target.value)} />
+              <input id="newMail" type="email" placeholder={T('正確的收件信箱')} value={newMail} onChange={(e) => setNewMail(e.target.value)} />
               <button type="button" className="btn primary" id="editBtn" onClick={() => void edit()}>
-                修改並重新投遞
+                {T('改信箱並重寄')}
               </button>
               <span className="hint">
-                剩 {ship.editsLeft} 次{remindLast ? '，這是最後一次' : ''}
+                {TT('剩 {x} 次', { x: ship.editsLeft })}
+                {remindLast ? T('，這是最後一次') : ''}
               </span>
             </div>
           )}
@@ -348,52 +314,51 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
       )}
       <Timeline events={ship.events} />
       <div className="section">
-        <span className="label">寄件人信箱{mails ? '（本機信箱，開發用）' : ''}</span>
+        <span className="label">{T('寄件人信箱')}{mails ? T('（本機信箱，開發用）') : ''}</span>
         <div className="inbox">
           {mails && mails.length ? (
             mails.map((m) => (
               <div key={m.id} className="mail">
                 <span className="m">
-                  {fmt(m.createdAt)}・寄給 {m.to}
+                  {TT('{x}・寄給 {y}', { x: fmt(m.createdAt), y: m.to })}
                 </span>
                 <span className="s">{m.subject}</span>
                 <span>{m.text.split('\n')[0]}</span>
               </div>
             ))
           ) : (
-            <p className="hint">{mails ? '目前沒有通知。' : `提醒和退信會寄到 ${ship.env.fromEmail}。`}</p>
+            <p className="hint">{mails ? T('目前沒有通知。') : TT('提醒和退信會寄到 {x}。', { x: ship.env.fromEmail })}</p>
           )}
         </div>
       </div>
       <div className="calc">
-        <b style={{ fontFamily: 'var(--ui)' }}>送達時間怎麼算的</b>
+        <b style={{ fontFamily: 'var(--ui)' }}>{T('送達時間怎麼算的')}</b>
         {ship.calc ? (
           <ol>
             <li>
-              交寄後最近的發車班次：<b>{fmt(ship.calc.start)}</b>（每日 12:00／15:00／18:00，週末與國定假日不發車）
+              {T('交寄後最近的發車班次：')}<b>{fmt(ship.calc.start)}</b>{T('（每日 12:00／15:00／18:00，週末與假日不發車）')}
             </li>
             <li>
-              基礎時間：<b>{ship.calc.base} 天</b>（{ship.calc.baseWhy}）
+              {T('基礎時間：')}<b>{TT('{x} 天', { x: ship.calc.base })}</b>（{ship.calc.baseWhy.split('，').map((w, i) => T((i ? '，' : '') + w)).join('')}）
             </li>
             <li>
-              延遲：隨機 <b>{hrs(ship.calc.randDelay)}</b>，天氣 <b>{hrs(ship.calc.wDelay)}</b>
+              {T('延遲：隨機 ')}<b>{hrs(ship.calc.randDelay)}</b>{T('，天氣 ')}<b>{hrs(ship.calc.wDelay)}</b>
             </li>
             <li>
-              原始到達 <b>{fmt(ship.calc.raw)}</b>
+              {T('原始到達 ')}<b>{fmt(ship.calc.raw)}</b>
               {ship.calc.raw !== ship.calc.deliver ? (
                 <>
-                  ，碰上下班或休假，順延到 <b>{fmt(ship.calc.deliver)}</b>
+                  {T('，碰上下班或休假，順延到 ')}<b>{fmt(ship.calc.deliver)}</b>
                 </>
               ) : (
-                '，在上班時間內'
+                T('，在上班時間內')
               )}
             </li>
           </ol>
         ) : (
           <ol>
-            <li>從交寄後最近的一班車出發（每日 12:00／15:00／18:00，週末與國定假日不發車）。</li>
-            <li>基礎天數看兩地距離；再加上 48 小時內的隨機延遲和天氣。下班不送，順延到下一個工作天。</li>
-            <li>信還在路上。送達之後，這裡會列出實際怎麼算的。</li>
+            <li>{T('從交寄後最近的一班車出發（每日 12:00／15:00／18:00，週末與假日不發車）。')}</li>
+            <li>{T('基礎天數看兩地距離；再加上 48 小時內的隨機延遲和天氣。下班不送，順延到下一個工作天。')}</li>
           </ol>
         )}
       </div>

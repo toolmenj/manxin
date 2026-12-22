@@ -1,21 +1,23 @@
 /**
- * 頁首：慢信標誌、導覽、年代風格、模擬時間與「快轉」（開發環境）。
+ * 頁首：慢信標誌、導覽、模擬時間與「快轉」（開發環境）。
+ * 年代風格的切換已經拿掉：新網站只有一種風格（2026-11-24 使用者決定），舊頁面固定用八〇年代。
  */
 import { useNavigate, useLocation } from 'react-router';
 import { api } from '../api/client.ts';
 import { forgetTokens } from '../lib/prefs.ts';
-import { clockTxt, fmt, type Era } from '../lib/time.ts';
+import { clockTxt, fmt } from '../lib/time.ts';
 import { useApp } from '../state/app.tsx';
 import { useNow } from './common.tsx';
+import { T, TT } from '../newdesk/i18n.ts';
 
+/** 【隨手做的，不算數】舊頁首（追蹤、收信等還沒有手繪圖的頁面在用）的分頁，不屬於網頁版全螢幕的範圍；要還原就 git checkout 這個檔案。
+ * tr3.0：沒有「去郵局」那一趟（D-076，櫃台在書桌寫完之後直接進去），收藏與字紙冢併成一個抽屜 */
 export const VIEWS = [
   ['home', '首頁', '/'],
   ['desk', '書桌', '/desk'],
-  ['post', '郵局', '/post'],
   ['track', '追蹤', '/track'],
   ['inbox', '收信', '/inbox'],
-  ['coll', '收藏', '/coll'],
-  ['tomb', '字紙冢', '/tomb'],
+  ['drawer', '抽屜', '/drawer'],
 ] as const;
 
 export function viewOf(path: string): string {
@@ -23,6 +25,7 @@ export function viewOf(path: string): string {
   const seg = path.split('/')[1] ?? '';
   if (seg === 'r') return 'inbox';
   if (seg === 'admin') return 'admin';
+  if (seg === 'coll' || seg === 'tomb') return 'drawer'; // 【隨手做的，不算數】同上
   return VIEWS.find(([, , p]) => p === '/' + seg)?.[0] ?? '';
 }
 
@@ -40,7 +43,7 @@ export function Header() {
   const t = useNow(1000);
   const cur = viewOf(loc.pathname);
   const n = app.counts;
-  const num: Record<string, number> = { track: n.track, inbox: n.inbox, coll: n.coll, tomb: n.tomb };
+  const num: Record<string, number> = { track: n.track, inbox: n.inbox, drawer: n.coll + n.tomb };
 
   const ff = async (ms: number | 'reset', el: HTMLElement) => {
     try {
@@ -60,7 +63,7 @@ export function Header() {
     forgetTokens();
     app.setUser(null);
     nav('/');
-    app.toast('登出了。');
+    app.toast(T('登出了。'));
   };
 
   return (
@@ -68,39 +71,25 @@ export function Header() {
       <div className="top-in">
         <div className="brand">
           <span className="logo" style={{ cursor: 'pointer' }} onClick={() => nav('/')}>
-            慢信
+            如今也慢
           </span>
-          <span className="motto">從前慢，如今也慢。</span>
+          <span className="motto">slow still</span>
         </div>
-        <nav className="tabs" aria-label="主要區域">
+        <nav className="tabs" aria-label={T('主要區域')}>
           {VIEWS.map(([k, label, path]) => (
             <button key={k} type="button" data-view={k} aria-current={cur === k ? 'page' : 'false'} onClick={() => nav(path)}>
-              {label}
+              {T(label)}
               {k in num ? <span className="n">{num[k] || ''}</span> : null}
             </button>
           ))}
           {app.admin && (
             <button type="button" data-view="admin" aria-current={cur === 'admin' ? 'page' : 'false'} onClick={() => nav('/admin')}>
-              管理
+              {T('管理')}
             </button>
           )}
         </nav>
-        <div className="seg era" id="eraSeg" role="group" aria-label="年代風格">
-          {(
-            [
-              ['80s', '八〇年代'],
-              ['minguo', '民國初年'],
-              ['doodle', '手繪塗鴉'],
-              ['map', '藏寶圖'],
-            ] as [Era, string][]
-          ).map(([v, l]) => (
-            <button key={v} type="button" data-v={v} aria-pressed={app.prefs.era === v} onClick={() => void app.switchEra(v)}>
-              {l}
-            </button>
-          ))}
-        </div>
         <div className="clock">
-          <span className="lbl">{app.devOffset !== null ? '模擬時間' : '現在'}</span>
+          <span className="lbl">{app.devOffset !== null ? '模擬時間' : T('現在')}</span>
           <span id="clockTxt">{clockTxt(t, app.prefs.era)}</span>
           {app.devOffset !== null ? (
             <details className="ff">
@@ -117,7 +106,7 @@ export function Header() {
                 <button type="button" className="btn small ghost" data-ff="reset" onClick={(e) => void ff('reset', e.currentTarget)}>
                   回到現在
                 </button>
-                <p style={{ marginTop: 6 }}>{app.user ? `登入中：${app.user.email}` : '還沒登入。'}</p>
+                <p style={{ marginTop: 6 }}>{app.user ? TT('登入中：{x}', { x: app.user.email }) : '還沒登入。'}</p>
                 <div className="row">
                   <button type="button" className="btn small" onClick={(e) => (nav('/mailbox'), e.currentTarget.closest('details')?.removeAttribute('open'))}>
                     本機信箱
@@ -125,15 +114,15 @@ export function Header() {
                   {app.user ? (
                     <>
                       <button type="button" className="btn small" onClick={(e) => (nav('/account'), e.currentTarget.closest('details')?.removeAttribute('open'))}>
-                        帳號設定
+                        {T('帳號設定')}
                       </button>
                       <button type="button" className="btn small ghost" onClick={(e) => (void logout(), e.currentTarget.closest('details')?.removeAttribute('open'))}>
-                        登出
+                        {T('登出')}
                       </button>
                     </>
                   ) : (
                     <button type="button" className="btn small" onClick={(e) => (nav('/login'), e.currentTarget.closest('details')?.removeAttribute('open'))}>
-                      登入
+                      {T('登入')}
                     </button>
                   )}
                 </div>
@@ -141,15 +130,15 @@ export function Header() {
             </details>
           ) : app.user ? (
             <details className="ff">
-              <summary>帳號</summary>
+              <summary>{T('帳號')}</summary>
               <div className="ffm">
-                <p>登入中：{app.user.email}</p>
+                <p>{TT('登入中：{x}', { x: app.user.email })}</p>
                 <div className="row">
                   <button type="button" className="btn small" onClick={(e) => (nav('/account'), e.currentTarget.closest('details')?.removeAttribute('open'))}>
-                    帳號設定
+                    {T('帳號設定')}
                   </button>
                   <button type="button" className="btn small ghost" onClick={() => void logout()}>
-                    登出
+                    {T('登出')}
                   </button>
                 </div>
               </div>
@@ -157,7 +146,7 @@ export function Header() {
           ) : (
             !app.userLoading && (
               <button type="button" className="btn small" onClick={() => nav('/login')}>
-                登入
+                {T('登入')}
               </button>
             )
           )}

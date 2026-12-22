@@ -1,6 +1,6 @@
 /**
  * 長動畫場景（移植自原型 sendScene／openScene／trashScene 等）：
- * 寄出後郵差收信（→ 單號）、收信的落桌與封口掀起、丟垃圾桶（畚箕掃地）。
+ * 寄出後郵差收信（→ 單號）、收信的落桌與封口掀起。（丟垃圾桶的掃地動畫已隨垃圾桶拿掉，D-076）
  * 都有「略過」，prefers-reduced-motion 時直接跳過動作。資料在呼叫前就已經寫進後端。
  *
  * 現在的流程：摺、裝、封、貼、投都在郵局櫃台親手做，拆信也在收信頁親手做，所以
@@ -9,7 +9,6 @@
  * - sendScene／openScene 是原型「按一個鍵全自動」時代的整段動畫，2026-10-21 起改成註解保留（見下方說明）。
  */
 import type { MailboxColor } from '@manxin/shared';
-import { binHTML, broomSVG, panSVG } from './art.ts';
 import { anim, endScene, INOUT, makeScene, RM, sayIt, wait } from './motion.ts';
 import { bagHTML, postboxHTML, shakeBox } from './postbox.ts';
 import { mountSheet, type PaperEnv, type ViewSheet } from './paper.ts';
@@ -487,161 +486,5 @@ export async function openMouth(envb: HTMLElement): Promise<void> {
 //   await wait(900);
 //   await endScene(sc);
 // }
-
-/** 丟垃圾桶：紙掉到地上 → 畚箕和掃把出場，掃三下 → 端起畚箕倒進垃圾桶 */
-export async function trashScene(sh: ViewSheet, state: 'crumple' | 'fold' | 'keep', env: PaperEnv, era: Era): Promise<void> {
-  const { sc, say } = makeScene(),
-    mg = era === 'minguo',
-    k = Math.min(1, (innerWidth - 24) / 440);
-  const stg = el('div', 'tr-stage');
-  stg.style.top = Math.min(innerHeight * 0.8, innerHeight - 40) - 300 + 'px';
-  stg.style.transform = `scale(${k})`;
-  sc.append(stg);
-  const pp = el('div', 'tr-paper'),
-    th = el('div'),
-    pan = el('div', 'tr-pan', panSVG(era)),
-    bin = el('div', 'tr-bin', binHTML(era)),
-    broom = el('div', 'tr-broom', broomSVG(era));
-  pp.append(th);
-  stg.append(el('div', 'tr-floor'), pp, pan, bin, broom); /* 疊放順序：紙 < 畚箕 < 垃圾桶 < 掃把 */
-  mountSheet(th, sh, 160, env);
-  const h0 = parseFloat(th.style.height),
-    lid = $('.tr-lid', bin);
-  const cr = state === 'crumple',
-    fo = state === 'fold',
-    visH = cr ? 160 * 0.42 : h0 * (fo ? 0.1 : 0.16),
-    landX = 250,
-    landCy = 260 - visH / 2;
-  pp.style.cssText = `left:${landX - 80}px;top:${landCy - h0 / 2}px;width:160px;height:${h0}px`;
-  const y0 = 70 - landCy,
-    sfx = cr ? 'rotate(170deg) scale(.55)' : fo ? 'scale(1,.5)' : 'rotate(1deg)';
-  const land = (x: number) => (cr ? `rotate(${(410 - x * 1.6).toFixed(0)}deg) scale(.42)` : fo ? 'rotate(-6deg) scale(.42,.1)' : 'rotate(-3deg) scale(.42,.16)');
-  [pan, broom, bin].forEach((x) => (x.style.opacity = '0'));
-  await anim(pp, [{ opacity: 0, transform: `translate(-30px,${y0 + 24}px) rotate(-3deg)` }, { opacity: 1, transform: `translate(-30px,${y0}px) rotate(1deg)` }], { d: 800 });
-  await sayIt(say, '這張不要了');
-  if (cr) {
-    const c = (h0 - 160) / 2;
-    pp.style.filter = 'url(#crumple)';
-    await anim(
-      pp,
-      [
-        { transform: `translate(-30px,${y0}px) rotate(1deg)`, clipPath: 'inset(0px 0px 0px 0px round 0px)' },
-        { transform: `translate(-30px,${y0}px) rotate(80deg) scale(.8)`, clipPath: `inset(${c * 0.6}px 0px ${c * 0.6}px 0px round 40px)`, offset: 0.45 },
-        { transform: `translate(-30px,${y0}px) ${sfx}`, clipPath: `inset(${c}px 0px ${c}px 0px round 80px)` },
-      ],
-      { d: 1250, e: INOUT },
-    );
-  } else if (fo)
-    await anim(
-      pp,
-      [
-        { transform: `translate(-30px,${y0}px) rotate(1deg)` },
-        { transform: `translate(-30px,${y0}px) perspective(700px) rotateX(62deg) scaleY(.75)`, offset: 0.6 },
-        { transform: `translate(-30px,${y0}px) ${sfx}` },
-      ],
-      { d: 1000, e: INOUT },
-    );
-  anim(say, [{ opacity: 1 }, { opacity: 0 }], { d: 400 });
-  /* 落地：紙團直直掉下來彈兩下；一張紙會左右飄 */
-  if (cr)
-    await anim(
-      pp,
-      [
-        { transform: `translate(-30px,${y0}px) ${sfx}` },
-        { transform: `translate(-10px,0px) rotate(330deg) scale(.42)`, offset: 0.58, easing: 'cubic-bezier(.5,0,1,1)' },
-        { transform: `translate(-2px,-34px) rotate(380deg) scale(.42)`, offset: 0.76, easing: 'cubic-bezier(0,0,.5,1)' },
-        { transform: `translate(4px,0px) rotate(405deg) scale(.42)`, offset: 0.9, easing: 'cubic-bezier(.5,0,1,1)' },
-        { transform: `translate(0px,0px) ${land(0)}` },
-      ],
-      { d: 1500, e: 'linear' },
-    );
-  else
-    await anim(
-      pp,
-      [
-        { transform: `translate(-30px,${y0}px) ${sfx}` },
-        { transform: `translate(34px,${y0 * 0.66}px) rotate(14deg) scale(.7,${fo ? 0.4 : 0.55})`, offset: 0.3 },
-        { transform: `translate(-40px,${y0 * 0.33}px) rotate(-16deg) scale(.55,${fo ? 0.25 : 0.35})`, offset: 0.62 },
-        { transform: `translate(14px,${y0 * 0.08}px) rotate(8deg) scale(.46,${fo ? 0.14 : 0.22})`, offset: 0.85 },
-        { transform: `translate(0px,0px) ${land(0)}` },
-      ],
-      { d: 2300, e: 'ease-in-out' },
-    );
-  await wait(300);
-  await sayIt(say, mg ? '拿竹畚箕和掃把來' : '拿畚箕和掃把來');
-  anim(bin, [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { d: 900, delay: 200 });
-  await anim(
-    pan,
-    [
-      { opacity: 1, transform: 'translateX(-290px) rotate(-4deg)' },
-      { opacity: 1, transform: 'translateX(7px) rotate(1deg)', offset: 0.8 },
-      { opacity: 1, transform: 'none' },
-    ],
-    { d: 1150 },
-  );
-  await anim(broom, [{ opacity: 1, transform: 'translateX(240px) rotate(-10deg)' }, { opacity: 1, transform: 'translateX(0px) rotate(-4deg)' }], { d: 1000 });
-  anim(say, [{ opacity: 1 }, { opacity: 0 }], { d: 400 });
-  /* 掃三下，一下比一下靠近畚箕 */
-  let bx = 0,
-    px = 0;
-  for (const push of [-34, -38, -58]) {
-    await Promise.all([
-      anim(
-        broom,
-        [
-          { transform: `translateX(${bx}px) rotate(-4deg)` },
-          { transform: `translateX(${bx - 46}px) rotate(13deg)`, offset: 0.55 },
-          { transform: `translateX(${bx - 30}px) rotate(2deg)` },
-        ],
-        { d: 680, e: INOUT },
-      ),
-      anim(
-        pp,
-        [{ transform: `translate(${px}px,0px) ${land(px)}` }, { transform: `translate(${px + push}px,${push < -50 ? -4 : 0}px) ${land(px + push)}` }],
-        { d: 520, delay: 160, e: 'cubic-bezier(.3,0,.3,1)' },
-      ),
-    ]);
-    bx -= 30;
-    px += push;
-    await wait(140 + Math.random() * 120);
-  }
-  anim(broom, [{ transform: `translateX(${bx}px) rotate(2deg)` }, { transform: 'translateX(300px) rotate(-12deg)' }], { d: 900, e: 'ease-in' });
-  /* 紙進了畚箕，跟著畚箕一起走 */
-  const base = land(px),
-    cp = cr ? getComputedStyle(pp).clipPath : '';
-  pp.getAnimations().forEach((a) => a.cancel());
-  if (cp) pp.style.clipPath = cp;
-  pp.style.left = landX + px - 80 - 30 + 'px';
-  pp.style.top = landCy - 4 - h0 / 2 - 148 + 'px';
-  pp.style.transform = base;
-  pan.prepend(pp);
-  await wait(300);
-  if (lid) anim(lid, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-78deg)' }], { d: 600, e: 'ease-out' });
-  pan.style.transformOrigin = '95% 92%';
-  await anim(pan, [{ transform: 'none' }, { transform: 'translate(18px,-40px) rotate(-6deg)', offset: 0.35 }, { transform: 'translate(150px,-112px) rotate(-4deg)' }], {
-    d: 1400,
-    e: INOUT,
-  });
-  await anim(pan, [{ transform: 'translate(150px,-112px) rotate(-4deg)' }, { transform: 'translate(150px,-112px) rotate(36deg)' }], { d: 850, e: INOUT });
-  anim(bin, [{ transform: 'none' }, { transform: 'translateY(2px) rotate(-1.2deg)' }, { transform: 'rotate(.6deg)' }, { transform: 'none' }], { d: 420, delay: 520 });
-  await anim(
-    pp,
-    [
-      { transform: base, opacity: 1 },
-      { transform: `translate(70px,8px) ${base}`, opacity: 1, offset: 0.4 },
-      { transform: `translate(115px,95px) ${base}`, opacity: 0 },
-    ],
-    { d: 950, e: 'cubic-bezier(.5,0,.8,.6)' },
-  );
-  if (lid) anim(lid, [{ transform: 'rotate(-78deg)' }, { transform: 'rotate(5deg)', offset: 0.7 }, { transform: 'rotate(0deg)' }], { d: 650, e: 'ease-in' });
-  anim(pan, [{ transform: 'translate(150px,-112px) rotate(36deg)' }, { transform: 'translate(70px,-60px) rotate(-4deg)', offset: 0.4 }, { transform: 'translateX(-320px) rotate(-6deg)' }], {
-    d: 1400,
-    e: INOUT,
-  });
-  await wait(500);
-  await sayIt(say, '丟掉了。');
-  await wait(900);
-  await endScene(sc);
-}
 
 export { RM };

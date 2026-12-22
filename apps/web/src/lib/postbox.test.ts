@@ -112,7 +112,7 @@ describe('郵差收信的過場（postScene）', () => {
   });
 
   it('敘事照舊：郵筒、郵袋、取信門、信（最後一封是剛投的）、單號；可以略過', async () => {
-    const p = postScene({ no: 'RR123456785TW', box: 'green', era: '80s' });
+    const p = postScene({ no: 'RR123456785SS', box: 'green', era: '80s' });
     const scene = document.querySelector('.scene')!;
     expect(scene.querySelector('.pb-stage .pbx .pb-door')).not.toBeNull();
     expect(scene.querySelector('.pb-bag')).not.toBeNull();

@@ -18,20 +18,10 @@ function dto(pkgExtra: Partial<ReceiveDTO['pkg']>, letter: ReceiveDTO['letter'] 
     recv: {
       entered: true,
       opened: true,
-      method: 'knife',
-      rough: false,
-      cutPath: '',
-      torn: null,
-      pieces: null,
-      poured: true,
-      unfolded: true,
       collected: false,
       stampTaken: false,
-      stampFiber: false,
       waxTaken: false,
-      waxFiber: false,
-    },
-    letter,
+    },    letter,
     attachments: null,
   };
 }

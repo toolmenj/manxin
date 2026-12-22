@@ -18,10 +18,10 @@ import {
   type Plan,
 } from '@manxin/engine';
 import type { EnvAddress } from '@manxin/shared';
-import { and, asc, eq, isNotNull, lt, lte, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lt, lte, or } from 'drizzle-orm';
 import type { Ctx } from '../context.ts';
 import type { Db } from '../db/client.ts';
-import { emailOutbox, letters, loginTokens, rateLimits, scheduledJobs, sessions, shipments, users } from '../db/schema.ts';
+import { attachments, blobs, emailOutbox, fonts, letters, loginTokens, rateLimits, scheduledJobs, sessions, shipments, users } from '../db/schema.ts';
 import { hmacToken, normEmail, sha256 } from '../lib/crypto.ts';
 import { isBlocked } from './abuse.ts';
 import { deliveryMail, remindMail, returnMail, unsentAskMail } from './mails.ts';
@@ -138,7 +138,7 @@ const handlers: Record<JobKind, Handler> = {
       return 'skipped:snoozed';
     }
     const u = (await db.select().from(users).where(eq(users.id, L.userId)))[0];
-    if (!u) return 'skipped:no-user';
+    if (!u || u.guest) return 'skipped:no-user';
     const env = L.env as EnvAddress;
     const m = unsentAskMail({ toName: env.toName, shelvedAt: p.shelvedAt, days: Math.floor((now - p.shelvedAt) / D), deskLink: `${ctx.cfg.appUrl}/tomb` });
     const sent = await ctx.mailer.send({ to: u.email, ...m, idempotencyKey: job.uniqueKey, meta: { kind: 'unsent_ask', letterId: L.id } }, db, now);
@@ -234,10 +234,37 @@ export async function flushMail(ctx: Ctx): Promise<void> {
  * 清理過期資料（review 低：資料表無清理）：過期的登入連結、session、頻率限制計數，
  * 以及 30 天前已寄出的信件紀錄（內文寄出時就清掉了，這裡刪整列）。
  */
+/** 暫時帳號（D-056）沒登入多久就清掉 */
+export const GUEST_TTL_MS = 3 * 86400_000;
+
+/**
+ * 清掉沒人認領的暫時帳號：它寫的信、信紙跟著帳號一起刪（外鍵 cascade），
+ * 上傳的檔案內容（附件、信紙底圖、字型）存在 blobs，要自己刪。回傳清了幾個帳號。
+ */
+export async function purgeGuests(ctx: Ctx, now = Date.now()): Promise<number> {
+  return ctx.db.transaction(async (tx) => {
+    const old = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.guest, true), lt(users.createdAt, new Date(now - GUEST_TTL_MS))))
+      .for('update');
+    const ids = old.map((u) => u.id);
+    if (!ids.length) return 0;
+    const paths = [
+      ...(await tx.select({ path: attachments.path }).from(attachments).where(inArray(attachments.userId, ids))),
+      ...(await tx.select({ path: fonts.path }).from(fonts).where(inArray(fonts.userId, ids))),
+    ].map((r) => r.path);
+    await tx.delete(users).where(inArray(users.id, ids));
+    if (paths.length) await tx.delete(blobs).where(inArray(blobs.key, paths));
+    return ids.length;
+  });
+}
+
 export async function housekeeping(ctx: Ctx): Promise<void> {
   const now = Date.now();
   await ctx.db.delete(loginTokens).where(or(lt(loginTokens.expiresAt, new Date(now - 86400_000)), isNotNull(loginTokens.usedAt)));
   await ctx.db.delete(sessions).where(lt(sessions.expiresAt, new Date(now)));
+  await purgeGuests(ctx, now);
   await ctx.db.delete(rateLimits).where(lt(rateLimits.windowStart, new Date(now - 86400_000)));
   await ctx.db.delete(emailOutbox).where(and(eq(emailOutbox.status, 'sent'), lt(emailOutbox.sentAt, new Date(now - 30 * 86400_000))));
   // 做完或略過超過 90 天的排程紀錄

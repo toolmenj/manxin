@@ -1,28 +1,24 @@
 /**
  * 書桌上的彈窗：舊信紙處理、紙本匯入的影像校正、明信片翻面、附件。
  */
-import type { DiscardState } from '@manxin/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { mountCardArt, slowSkin } from '../lib/art.ts';
 import { DEFAULT_SCAN, drawScan, type ScanState } from '../lib/image.ts';
 import { type PaperEnv, type ViewSheet } from '../lib/paper.ts';
-import { hash } from '../lib/util.ts';
 import { discardMotion } from '../lib/wastepaper.ts';
 import { SheetThumb } from './common.tsx';
 
+/** 桌邊的舊信紙：看一看，或完好地收進抽屜（D-076：沒有揉成團／對摺，也不能丟垃圾桶） */
 export function RefModal({
   sheet,
   env,
-  onTrash,
   onTomb,
 }: {
   sheet: ViewSheet;
   env: PaperEnv;
-  onTrash: (state: DiscardState) => Promise<void>;
-  /** 回傳一個 promise：送去字紙冢（資料寫入）；動畫同時進行 */
-  onTomb: (state: DiscardState) => Promise<boolean>;
+  /** 回傳一個 promise：收進抽屜（資料寫入）；動畫同時進行 */
+  onTomb: () => Promise<boolean>;
 }) {
-  const [state, setState] = useState<DiscardState>('keep');
-  const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const big = useRef<HTMLDivElement>(null);
   const W = Math.min(520, innerWidth - 80);
@@ -39,39 +35,7 @@ export function RefModal({
           <SheetThumb sheet={sheet} width={W} env={env} />
         </div>
       </div>
-      <div className="choice">
-        <span className="label">它現在的樣子</span>
-        <div className="seg" id="stSeg">
-          {(
-            [
-              ['crumple', '揉成一團'],
-              ['fold', '隨手對摺'],
-              ['keep', '保持完好'],
-            ] as [DiscardState, string][]
-          ).map(([v, l]) => (
-            <button key={v} type="button" data-v={v} aria-pressed={state === v} disabled={busy} onClick={() => setState(v)}>
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="mfoot">
-        <button
-          type="button"
-          className={'btn' + (armed ? ' red' : '')}
-          id="toTrash"
-          disabled={busy}
-          onClick={async () => {
-            if (!armed) {
-              setArmed(true);
-              return;
-            }
-            setBusy(true);
-            await onTrash(state);
-          }}
-        >
-          {armed ? '丟掉就找不回來了。確定丟？' : '丟進垃圾桶'}
-        </button>
         <button
           type="button"
           className="btn primary"
@@ -79,12 +43,11 @@ export function RefModal({
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            const a = Math.round((hash(sheet.id) % 70) - 35);
-            const [ok] = await Promise.all([onTomb(state), big.current ? discardMotion(big.current, state, a) : Promise.resolve()]);
+            const [ok] = await Promise.all([onTomb(), big.current ? discardMotion(big.current) : Promise.resolve()]);
             if (!ok) setBusy(false);
           }}
         >
-          送去字紙冢
+          收進抽屜
         </button>
       </div>
     </>
@@ -151,10 +114,21 @@ export function ScanEditor({ img, onOk }: { img: HTMLCanvasElement; onOk: (out: 
 }
 
 /** 明信片：正面圖片與背面（信紙）翻來翻去 */
-export function FlipCard({ front, sheet, env, title = '明信片' }: { front: string | null; sheet: ViewSheet; env: PaperEnv; title?: string }) {
-  const [flipped, setFlipped] = useState(false);
+/** 手繪版的明信片面：白底＋她畫的 明信片-中 描邊＋左半的字（blank＝只有描邊，裡面空白）。跟櫃檯、收信頁上的是同一套 */
+function CardArt({ sheet, width, blank }: { sheet: ViewSheet; width: number; blank: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) mountCardArt(ref.current, sheet, width, blank);
+  }, [sheet, width, blank]);
+  return <div ref={ref} className="cf-box" style={{ width, height: Math.round((width * 862) / 1368) }} />;
+}
+
+export function FlipCard({ front, sheet, env, title = '明信片', startOnSheet = false }: { front: string | null; sheet: ViewSheet; env: PaperEnv; title?: string; startOnSheet?: boolean }) {
+  // startOnSheet：地址寫在另一面的明信片，收信頁上看到的是空白那面，翻過來才是信
+  const [flipped, setFlipped] = useState(startOnSheet);
   const W = Math.min(560, innerWidth - 80),
-    H = Math.round((W * 2) / 3);
+    art = slowSkin(),
+    H = art ? Math.round((W * 862) / 1368) : Math.round((W * 2) / 3);
   return (
     <>
       <div className="mhead">
@@ -165,16 +139,15 @@ export function FlipCard({ front, sheet, env, title = '明信片' }: { front: st
       </div>
       <div className={'flipcard' + (flipped ? ' flipped' : '')} style={{ width: W }}>
         <div className="in" style={{ height: H }}>
-          <div className="sidef" style={{ height: H, backgroundImage: front ? `url(${front})` : undefined }}>
-            {front ? null : (
-              <span className="hint" style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
-                （正面沒有圖片）
-              </span>
-            )}
-          </div>
-          <div className="sideb">
-            <SheetThumb sheet={sheet} width={W} env={env} />
-          </div>
+          {/* 沒有正面圖片的時候，這一面是空白的（跟明信片同樣的外框） */}
+          {art && !front ? (
+            <div className="sidef cf-side">
+              <CardArt sheet={sheet} width={W} blank />
+            </div>
+          ) : (
+            <div className="sidef" style={{ height: H, backgroundImage: front ? `url(${front})` : undefined, backgroundColor: front ? undefined : '#fff' }} />
+          )}
+          <div className="sideb">{art ? <CardArt sheet={sheet} width={W} blank={false} /> : <SheetThumb sheet={sheet} width={W} env={env} />}</div>
         </div>
       </div>
       <div className="mfoot">

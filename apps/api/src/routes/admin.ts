@@ -1,8 +1,8 @@
-/** 管理頁 API（ADMIN_EMAILS 裡的信箱登入才用得到；只有數字與狀態） */
+/** 管理頁 API（ADMIN_EMAILS 裡的信箱登入才用得到；只有數字、狀態與使用者名單，看不到信件內容） */
 import type { FastifyInstance } from 'fastify';
 import { requireUser, user } from '../app.ts';
 import { adminReports, dismissReport, setSuspended } from '../services/abuse.ts';
-import { adminFailures, adminStats, assertAdmin, retryJob, retryMail } from '../services/admin.ts';
+import { adminFailures, adminStats, adminUsers, assertAdmin, retryJob, retryMail } from '../services/admin.ts';
 import { obj, str } from './schemas.ts';
 
 const idParam = obj({ id: str({ pattern: '^[0-9]{1,15}$' }) }, ['id']);
@@ -15,6 +15,7 @@ export async function adminRoutes(app: FastifyInstance) {
 
   app.get('/admin/stats', async () => adminStats(ctx));
   app.get('/admin/failures', async () => adminFailures(ctx));
+  app.get('/admin/users', async () => adminUsers(ctx));
   app.post<{ Params: { id: string } }>('/admin/jobs/:id/retry', { schema: { params: idParam } }, async (req) => {
     req.log.info({ admin: user(req).id, job: req.params.id }, 'admin retry job');
     return retryJob(ctx, Number(req.params.id));

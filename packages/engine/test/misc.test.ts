@@ -7,20 +7,14 @@ import {
   enter,
   initialRecv,
   isValidTrackNo,
-  movePieces,
   openEnvelope,
   parsePlace,
-  pour,
   pryStamp,
   pryWax,
   returnPostmark,
   s10CheckDigit,
   spaced,
-  tearApart,
   trackNo,
-  tripMin,
-  unfold,
-  PLACES,
   type RecvState,
 } from '../src/index.ts';
 
@@ -60,17 +54,6 @@ describe('地址解析', () => {
   });
 });
 
-describe('前往郵局所需時間', () => {
-  it.each([
-    ['box', 'walk', 5],
-    ['po', 'walk', 17],
-    ['main', 'car', 16],
-    ['main', 'bike', 18],
-  ] as const)('%s %s = %i 分', (id, mode, min) => {
-    expect(tripMin(PLACES.find((p) => p.id === id)!, mode)).toBe(min);
-  });
-});
-
 describe('退件郵戳參數：依目的地決定、同地同樣式', () => {
   it('決定性', () => {
     const a = returnPostmark('臺南東區', Date.UTC(2026, 10, 20));
@@ -83,72 +66,42 @@ describe('退件郵戳參數：依目的地決定、同地同樣式', () => {
 
 describe('收信狀態', () => {
   const entered = (): RecvState => ({ ...initialRecv(), entered: true });
-  const must = (r: ReturnType<typeof pour>) => {
+  const must = (r: ReturnType<typeof collect>) => {
     if (!r.ok) throw new Error(r.code);
     return r;
   };
 
   it('沒點連結不能開', () => {
-    expect(openEnvelope(initialRecv(), 'kraft', 'knife', 0)).toEqual({ ok: false, code: 'NOT_ENTERED' });
+    expect(openEnvelope(initialRecv())).toEqual({ ok: false, code: 'NOT_ENTERED' });
   });
-  it.each([
-    ['膠貼手撕、骰到 0.49：毛邊', 'kraft', 'tear', 0.49, true],
-    ['膠貼手撕、骰到 0.5：沒毛邊', 'kraft', 'tear', 0.5, false],
-    ['膠貼開信刀：沒毛邊', 'kraft', 'knife', 0, false],
-    ['易撕帶：沒毛邊', 'post', 'tear', 0, false],
-    ['火漆信封手撕：沒毛邊', 'wax', 'tear', 0, false],
-  ] as const)('%s', (_l, env, method, roll, rough) => {
-    const r = must(openEnvelope(entered(), env, method, roll));
-    expect(r.state.rough).toBe(rough);
-    expect(r.signs).toBe(true);
-  });
-  it('開信 → 倒出來 → 攤開 → 收藏，順序不能跳', () => {
+  it('收下 → 打開（簽收）→ 收進抽屜，順序不能跳', () => {
     let s = entered();
-    expect(pour(s)).toEqual({ ok: false, code: 'NOT_OPENED' });
-    s = must(openEnvelope(s, 'post', 'knife', 0)).state;
-    expect(openEnvelope(s, 'post', 'knife', 0)).toEqual({ ok: false, code: 'ALREADY_OPENED' });
-    expect(unfold(s)).toEqual({ ok: false, code: 'NOT_POURED' });
-    s = must(pour(s)).state;
-    expect(collect(s)).toEqual({ ok: false, code: 'NOT_UNFOLDED' });
-    s = must(unfold(s)).state;
+    expect(collect(s)).toEqual({ ok: false, code: 'NOT_OPENED' });
+    const o = must(openEnvelope(s));
+    expect(o.signs).toBe(true);
+    s = o.state;
+    expect(openEnvelope(s)).toEqual({ ok: false, code: 'ALREADY_OPENED' });
     s = must(collect(s)).state;
     expect(collect(s)).toEqual({ ok: false, code: 'ALREADY_COLLECTED' });
   });
-  it('撕毀：位置夾在 0.2–0.8，四片碎片，算簽收', () => {
-    const r = must(tearApart(entered(), 0.95, 'seed'));
-    expect(r.state.torn).toEqual({ x: 0.8, seed: 'seed' });
-    expect(r.state.pieces).toHaveLength(4);
-    expect(r.state.unfolded).toBe(true);
-    expect(r.signs).toBe(true);
-    expect(tearApart(r.state, 0.5, 's')).toEqual({ ok: false, code: 'ALREADY_OPENED' });
-  });
-  it('碎片位置：只能動已有的碎片', () => {
-    const s = must(tearApart(entered(), 0.5, 's')).state;
-    const m = must(movePieces(s, [{ k: 'lL', x: 1, y: 2, rot: 3 }]));
-    expect(m.state.pieces!.find((p) => p.k === 'lL')).toEqual({ k: 'lL', x: 1, y: 2, rot: 3 });
-    expect(movePieces(entered(), [])).toEqual({ ok: false, code: 'NOT_TORN' });
-  });
-  it.each([
-    [0.39, true],
-    [0.4, false],
-  ])('撬郵票：骰到 %d → 紙纖維 %s（40%）', (roll, fiber) => {
-    const r = must(pryStamp(entered(), true, roll));
-    expect(r.state.stampFiber).toBe(fiber);
-    expect(pryStamp(r.state, true, 0)).toEqual({ ok: false, code: 'ALREADY_TAKEN' });
+  it('撬郵票：只能撬一次', () => {
+    const r = must(pryStamp(entered(), true));
+    expect(r.state.stampTaken).toBe(true);
+    expect(pryStamp(r.state, true)).toEqual({ ok: false, code: 'ALREADY_TAKEN' });
   });
   it('沒有郵票不能撬', () => {
-    expect(pryStamp(entered(), false, 0)).toEqual({ ok: false, code: 'NO_STAMP' });
+    expect(pryStamp(entered(), false)).toEqual({ ok: false, code: 'NO_STAMP' });
   });
   it('火漆：只有火漆信封、開信前才能撬', () => {
-    expect(pryWax(entered(), 'kraft', 0)).toEqual({ ok: false, code: 'NO_WAX' });
-    expect(must(pryWax(entered(), 'wax', 0.1)).state.waxFiber).toBe(true);
-    const opened = must(openEnvelope(entered(), 'wax', 'knife', 0)).state;
-    expect(pryWax(opened, 'wax', 0)).toEqual({ ok: false, code: 'ALREADY_OPENED' });
+    expect(pryWax(entered(), 'kraft')).toEqual({ ok: false, code: 'NO_WAX' });
+    expect(must(pryWax(entered(), 'wax')).state.waxTaken).toBe(true);
+    const opened = must(openEnvelope(entered())).state;
+    expect(pryWax(opened, 'wax')).toEqual({ ok: false, code: 'ALREADY_OPENED' });
   });
   it('明信片點開就算簽收', () => {
     const r = must(enter(initialRecv(), 'card'));
     expect(r.signs).toBe(true);
-    expect(r.state.unfolded).toBe(true);
+    expect(r.state.opened).toBe(true);
     expect(must(enter(initialRecv(), 'post')).signs).toBe(false);
   });
 });

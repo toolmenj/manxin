@@ -92,7 +92,8 @@ describe('移動打字頭', () => {
     expect(canMoveTo(c, LINED, [2, 0])).toBe('MOVE_OCCUPIED');
     expect(canMoveTo(c, LINED, [2, 1])).toBe('MOVE_OCCUPIED');
     expect(canMoveTo(c, LINED, [2, 2])).toBeNull();
-    expect(canMoveTo(c, LINED, [22, 0])).toBe('MOVE_OUT_OF_AREA');
+    expect(canMoveTo(c, LINED, [29, 0])).toBeNull();
+    expect(canMoveTo(c, LINED, [30, 0])).toBe('MOVE_OUT_OF_AREA');
     expect(canMoveTo(c, LINED, [0, 54])).toBe('MOVE_OUT_OF_AREA');
     expect(canMoveTo(c, LINED, [-1, 0])).toBe('MOVE_OUT_OF_AREA');
     expect(canMoveTo(c, LINED, [0.5, 0] as never)).toBe('MOVE_OUT_OF_AREA');
@@ -125,7 +126,8 @@ describe('移動打字頭', () => {
   it('八行箋：直書，一字一格（英數也佔一格）', () => {
     const g = paperGrid(BAHANG);
     expect(g.vertical).toBe(true);
-    expect(g.rows).toBe(8);
+    // 照組員的直式紙：12 直行、一行 28 字（D-061）
+    expect([g.rows, g.units]).toEqual([12, 56]);
     const c = applyOps([{ kind: 'move', at: [3, 0] }, { kind: 'chars', text: 'a字' }], BAHANG);
     expect(pos(c)).toEqual(['a@3,0', '字@3,2']);
   });
@@ -146,11 +148,13 @@ describe('可寫區域', () => {
     expect(canMoveTo(c, POSTCARD, [0, g.units])).toBe('MOVE_OUT_OF_AREA');
   });
 
-  it('明信片：手寫筆畫不能畫在右半邊（地址與郵票）', () => {
+  it('明信片：手寫筆畫整張都能畫，畫出卡片外不行', () => {
     const ok: SheetOp = { kind: 'stroke', stroke: { pen: 'ball', color: '#000000', pts: [[0.1, 0.1, 0.5], [0.5, 0.2, 0.5]] } };
     const right: SheetOp = { kind: 'stroke', stroke: { pen: 'ball', color: '#000000', pts: [[0.4, 0.1, 0.5], [0.8, 0.2, 0.5]] } };
     expect(checkOp(emptyContent(), 'hand', ok, POSTCARD)).toBeNull();
-    expect(checkOp(emptyContent(), 'hand', right, POSTCARD)).toBe('STROKE_OUT_OF_AREA');
+    expect(checkOp(emptyContent(), 'hand', right, POSTCARD)).toBeNull();
+    const out: SheetOp = { kind: 'stroke', stroke: { pen: 'ball', color: '#000000', pts: [[0.4, 0.1, 0.5], [0.8, 0.9, 0.5]] } };
+    expect(checkOp(emptyContent(), 'hand', out, POSTCARD)).toBe('STROKE_OUT_OF_AREA');
     // 信紙整張都能寫
     expect(checkOp(emptyContent(), 'hand', right, LINED)).toBeNull();
   });

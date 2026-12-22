@@ -112,8 +112,8 @@ describe('API client', () => {
   it('開信連結、單號會做 URL 編碼；檔案網址補上 /api', async () => {
     const calls = mockFetch(200, {});
     await api.recv('abc_DEF-123');
-    await api.track('RR123456789TW');
-    expect(calls.map((c) => c.url)).toEqual(['/api/r/abc_DEF-123', '/api/track/RR123456789TW']);
+    await api.track('RR123456789SS');
+    expect(calls.map((c) => c.url)).toEqual(['/api/r/abc_DEF-123', '/api/track/RR123456789SS']);
     expect(fileUrl('/r/t/attachments/x')).toBe('/api/r/t/attachments/x');
     expect(fileUrl('/api/attachments/x')).toBe('/api/attachments/x');
     expect(recvAttachmentUrl('tok', 'id1')).toBe('/api/r/tok/attachments/id1');

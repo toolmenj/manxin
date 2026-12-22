@@ -1,5 +1,5 @@
-import { type ReactNode } from 'react';
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router';
 import { Empty, Modal } from './components/common.tsx';
 import { Header, viewOf } from './components/Header.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
@@ -7,6 +7,7 @@ import { AccountPage } from './pages/Account.tsx';
 import { AdminPage } from './pages/Admin.tsx';
 import { PrivacyPage, TermsPage } from './pages/Legal.tsx';
 import { CollectionPage } from './pages/Collection.tsx';
+import { DrawerPage } from './pages/Drawer.tsx';
 import { DeskPage } from './pages/Desk.tsx';
 import { HomePage } from './pages/Home.tsx';
 import { InboxPage } from './pages/Inbox.tsx';
@@ -16,7 +17,12 @@ import { PostPage } from './pages/Post.tsx';
 import { ReceivePage } from './pages/Receive.tsx';
 import { TombPage } from './pages/Tomb.tsx';
 import { TrackPage } from './pages/Track.tsx';
+import { CoverPage } from './newdesk/Cover.tsx';
+import { NewDeskPage } from './newdesk/Desk.tsx';
+import { NewReceivePage } from './newdesk/Receive.tsx';
+import { isReady, pageKey, preloadNext, preloadPage } from './newdesk/preload.ts';
 import { AppProvider, useApp } from './state/app.tsx';
+import { T, useLang } from './newdesk/i18n.ts';
 
 /** 每一頁都是 main 底下的一個 section（原型的 #v-xxx），換頁時重新掛上去，播「墨水暈開」的進場 */
 function View({ id, children, login = true }: { id: string; children: ReactNode; login?: boolean }) {
@@ -26,12 +32,12 @@ function View({ id, children, login = true }: { id: string; children: ReactNode;
   let body = children;
   if (login && !app.user) {
     body = app.userLoading ? (
-      <p className="hint">讀取中…</p>
+      <p className="hint">{T('讀取中…')}</p>
     ) : (
-      <Empty title="先登入">
-        <p>書桌、郵局、追蹤和字紙冢都跟著你的帳號。用電子信箱登入，不用密碼。</p>
+      <Empty title={T('先登入')}>
+        <p>{T('書桌、郵局、追蹤和抽屜都跟著帳號。用信箱登入，不用密碼。')}</p>
         <button type="button" className="btn primary" onClick={() => nav('/login?next=' + encodeURIComponent(loc.pathname))}>
-          用電子信箱登入
+          {T('用信箱登入')}
         </button>
       </Empty>
     );
@@ -43,17 +49,92 @@ function View({ id, children, login = true }: { id: string; children: ReactNode;
   );
 }
 
-function Shell() {
+/** 抽屜跟著帳號：沒登入先去登入，回來就是抽屜 */
+function DrawerRoute() {
+  const app = useApp();
   const loc = useLocation();
+  if (app.userLoading) return null;
+  if (!app.user) return <Navigate to={'/login?next=' + encodeURIComponent('/drawer')} replace state={{ from: loc.pathname }} />;
+  return <DrawerPage />;
+}
+
+/**
+ * 換頁前先把那一頁的圖全部載好再切過去（newdesk/preload.ts）：載的時候還停在原本那一頁，第一次進站則是空白底加一條細細的進度線。
+ * 載好後在背景接著載下一批可能去的頁面。
+ */
+function useLoadedLocation(): { shown: Location | null; progress: number | null } {
+  const loc = useLocation();
+  const [shown, setShown] = useState<Location | null>(() => {
+    const k = pageKey(loc.pathname);
+    return !k || isReady(k) ? loc : null;
+  });
+  const [progress, setProgress] = useState<number | null>(null);
+  useEffect(() => {
+    const k = pageKey(loc.pathname);
+    if (!k || isReady(k)) {
+      setShown(loc);
+      setProgress(null);
+      return;
+    }
+    let live = true;
+    setProgress(0);
+    void preloadPage(k, (d, n) => live && setProgress(d / n)).then(() => {
+      if (!live) return;
+      setShown(loc);
+      setProgress(null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [loc]);
+  const shownKey = shown ? pageKey(shown.pathname) : null;
+  useEffect(() => (shownKey ? preloadNext(shownKey) : undefined), [shownKey]);
+  return { shown, progress };
+}
+
+function Shell() {
+  useLang(); // 語言一換，整個畫面重畫（舊頁面用 T() 查翻譯，不自己訂閱）
+  const { shown, progress } = useLoadedLocation();
   const nav = useNavigate();
+  const bar = progress === null ? null : <i className="nd-loadbar" style={{ width: progress * 100 + '%' }} />;
+  if (!shown)
+    return (
+      <div className="nd-boot" aria-busy="true">
+        {bar}
+      </div>
+    );
+  const loc = shown;
   const v = viewOf(loc.pathname);
+  // 新美術的頁面（封面、書桌、登入、抽屜、收信）自己鋪滿整個畫面，不套頁首與頁尾；舊首頁、舊書桌留在 /classic、/classic/desk
+  // 抽屜只有一個（tr3.0）：/tomb（字紙冢）、/coll（收藏）是舊網址，畫的是同一個抽屜
+  const p = loc.pathname;
+  const nd =
+    p === '/' ? (
+      <CoverPage />
+    ) : p === '/desk' ? (
+      <NewDeskPage />
+    ) : p === '/login' ? (
+      <LoginPage />
+    ) : p === '/drawer' || p === '/tomb' || p === '/coll' ? (
+      <DrawerRoute />
+    ) : p.startsWith('/r/') ? (
+      <NewReceivePage path={p} />
+    ) : null;
+  if (nd)
+    return (
+      <ErrorBoundary resetKey={loc.pathname}>
+        {nd}
+        <Modal />
+        {bar}
+      </ErrorBoundary>
+    );
   return (
     <>
       <Header />
       <main data-view={v}>
-        <Routes>
-          <Route path="/" element={<View id="home" login={false}><HomePage /></View>} />
-          <Route path="/desk" element={<View id="desk"><DeskPage /></View>} />
+        <Routes location={loc}>
+          <Route path="/classic" element={<View id="home" login={false}><HomePage /></View>} />
+          <Route path="/classic/desk" element={<View id="desk"><DeskPage /></View>} />
           <Route path="/post" element={<View id="post"><PostPage /></View>} />
           <Route path="/track" element={<View id="track" login={false}><TrackPage /></View>} />
           <Route path="/track/:no" element={<View id="track" login={false}><TrackPage /></View>} />
@@ -67,15 +148,16 @@ function Shell() {
           <Route path="/terms" element={<View id="terms" login={false}><TermsPage /></View>} />
           <Route path="/admin" element={<View id="admin"><AdminPage /></View>} />
           <Route path="/mailbox" element={<View id="mailbox" login={false}><MailboxPage /></View>} />
-          <Route path="*" element={<View id="404" login={false}><Empty title="這裡什麼都沒有" /></View>} />
+          <Route path="*" element={<View id="404" login={false}><Empty title={T('這裡沒有內容')} /></View>} />
         </Routes>
       </main>
       <footer className="site-foot">
-        <a href="/privacy" onClick={(e) => (e.preventDefault(), nav('/privacy'))}>隱私權政策</a>
+        <a href="/privacy" onClick={(e) => (e.preventDefault(), nav('/privacy'))}>{T('隱私權政策')}</a>
         <span aria-hidden="true">・</span>
-        <a href="/terms" onClick={(e) => (e.preventDefault(), nav('/terms'))}>使用條款</a>
+        <a href="/terms" onClick={(e) => (e.preventDefault(), nav('/terms'))}>{T('使用條款')}</a>
       </footer>
       <Modal />
+      {bar}
     </>
   );
 }

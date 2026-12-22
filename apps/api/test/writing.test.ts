@@ -128,7 +128,7 @@ describe('資料庫層也擋：sheet_ops 只能 INSERT', () => {
 });
 
 describe('謄抄與舊信紙', () => {
-  it('謄抄：舊紙移到桌邊，新紙同設定、空白；舊紙處理完才能出門', async () => {
+  it('謄抄：舊紙移到桌邊，新紙同設定、空白；舊紙完好地收進抽屜', async () => {
     const id = await draft(t, me, '第一版');
     let L = json(await t.req('POST', `/letters/${id}/transcribe`, me));
     expect(L.refs).toHaveLength(1);
@@ -139,23 +139,22 @@ describe('謄抄與舊信紙', () => {
     await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '第二版' });
     L = json(await t.req('POST', `/letters/${id}/transcribe`, me));
     expect(L.refs).toHaveLength(2);
-    const trip = await t.req('POST', `/letters/${id}/trip`, me, { place: 'box', mode: 'walk', box: 'green' });
-    expect(trip.statusCode).toBe(409);
-    expect(json(trip).error.code).toBe('REFS_PENDING');
 
-    // 一張揉成團送字紙冢，一張丟垃圾桶
+    // 一張自己收進抽屜（保持完好）；另一張留在桌邊，拿去櫃台時跟著收進抽屜
     const [a, b] = L.refs;
-    L = json(await t.req('POST', `/letters/${id}/refs/${a.id}/discard`, me, { state: 'crumple', to: 'tomb' }));
-    L = json(await t.req('POST', `/letters/${id}/refs/${b.id}/discard`, me, { state: 'fold', to: 'trash' }));
-    expect(L.refs).toHaveLength(0);
+    L = json(await t.req('POST', `/letters/${id}/refs/${a.id}/discard`, me));
+    expect(L.refs).toHaveLength(1);
+    // 新的那張還是空白：沒有信可以寄
+    expect(json(await t.req('POST', `/letters/${id}/trip`, me)).error.code).toBe('LETTER_EMPTY');
+    await t.req('POST', `/letters/${id}/sheet/chars`, me, { text: '第三版' });
+    expect((await t.req('POST', `/letters/${id}/trip`, me)).statusCode).toBe(201);
+    expect(json(await t.req('GET', `/letters/${id}`, me)).refs).toHaveLength(0);
     const tomb = json(await t.req('GET', '/tomb', me));
-    const kept = tomb.sheets.find((x: { sheet: { id: string } }) => x.sheet.id === a.id);
-    expect(kept.state).toBe('crumple');
-    expect(kept.sheet.chars.map((c: { c: string }) => c.c).join('')).toBe('第一版');
-    // 垃圾桶是真的刪除（連同內容）
-    const left = await t.h.db.execute(sql`SELECT count(*)::int AS n FROM sheet_ops WHERE sheet_id = ${b.id}`);
-    expect((left as unknown as { rows: { n: number }[] }).rows[0]!.n).toBe(0);
-    expect(tomb.sheets.some((x: { sheet: { id: string } }) => x.sheet.id === b.id)).toBe(false);
+    for (const [r, txt] of [[a, '第一版'], [b, '第二版']] as const) {
+      const kept = tomb.sheets.find((x: { sheet: { id: string } }) => x.sheet.id === r.id);
+      expect(kept.state).toBe('keep');
+      expect(kept.sheet.chars.map((c: { c: string }) => c.c).join('')).toBe(txt);
+    }
   });
 
   it('先放著：進抽屜後不能寫，拿出來才能繼續', async () => {

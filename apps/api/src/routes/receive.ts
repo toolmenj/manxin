@@ -5,7 +5,7 @@ import { REPORT_REASONS } from '../services/abuse.ts';
 import { blockFromLetter, getReceive, receiveAction, recipientAttachment, recipientFont, reportFromLetter, type Actor, type RecvAction } from '../services/receive.ts';
 import { sendUserFile } from '../services/storage.ts';
 import { byIp, limit, MIN } from '../lib/rateLimit.ts';
-import { enm, num, obj, str } from './schemas.ts';
+import { enm, obj, str } from './schemas.ts';
 
 const tokenParam = obj({ token: str({ pattern: '^[A-Za-z0-9_-]{20,100}$' }) }, ['token']);
 type TP = { Params: { token: string } };
@@ -24,52 +24,17 @@ function actor(req: FastifyRequest, reply: FastifyReply): Actor {
 export async function receiveRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
   // 開信連結不用登入：限制同一個 IP 的次數，避免猜連結或洗收信動作
-  app.addHook('preHandler', limit([{ name: 'recv-ip', max: 600, windowMs: 10 * MIN, key: byIp }]));
+  app.addHook('preHandler', limit([{ name: 'recv-ip', max: ctx.cfg.ipLimit.recvPer10Min, windowMs: 10 * MIN, key: byIp }]));
 
   app.get<TP>('/r/:token', { schema: { params: tokenParam } }, async (req) => getReceive(ctx, req.params.token));
 
-  const simple = ['enter', 'pry-stamp', 'pry-wax', 'pour', 'unfold', 'collect'] as const;
+  /** 收下、打開（開信即簽收）、撬郵票、撬火漆、收進抽屜 */
+  const simple = ['enter', 'open', 'pry-stamp', 'pry-wax', 'collect'] as const;
   for (const type of simple) {
     app.post<TP>(`/r/:token/${type}`, { schema: { params: tokenParam } }, async (req, reply) =>
       receiveAction(ctx, req.params.token, { type } as RecvAction, actor(req, reply)),
     );
   }
-
-  /** 開信：開信刀或手撕（易撕帶信封的「手撕」就是拉易撕帶） */
-  app.post<TP & { Body: { method: 'knife' | 'tear'; cutPath?: string } }>(
-    '/r/:token/open',
-    { schema: { params: tokenParam, body: obj({ method: enm('knife', 'tear'), cutPath: str({ maxLength: 4000 }) }, ['method']) } },
-    async (req, reply) => receiveAction(ctx, req.params.token, { type: 'open', ...req.body }, actor(req, reply)),
-  );
-
-  /** 撕毀：前端依軌跡判斷（D-013 暫定）後回報撕開的位置 x（0–1） */
-  app.post<TP & { Body: { x: number } }>(
-    '/r/:token/tear',
-    { schema: { params: tokenParam, body: obj({ x: num({ minimum: 0, maximum: 1 }) }, ['x']) } },
-    async (req, reply) => receiveAction(ctx, req.params.token, { type: 'tear', x: req.body.x }, actor(req, reply)),
-  );
-
-  /** 碎片位置（撕毀後，收件人自己拼） */
-  app.post<TP & { Body: { pieces: { k: 'eL' | 'eR' | 'lL' | 'lR'; x: number; y: number; rot: number }[] } }>(
-    '/r/:token/pieces',
-    {
-      schema: {
-        params: tokenParam,
-        body: obj(
-          {
-            pieces: {
-              type: 'array',
-              minItems: 1,
-              maxItems: 4,
-              items: obj({ k: enm('eL', 'eR', 'lL', 'lR'), x: num(), y: num(), rot: num() }, ['k', 'x', 'y', 'rot']),
-            },
-          },
-          ['pieces'],
-        ),
-      },
-    },
-    async (req, reply) => receiveAction(ctx, req.params.token, { type: 'pieces', pieces: req.body.pieces }, actor(req, reply)),
-  );
 
   app.get<TP & { Params: { attId: string } }>(
     '/r/:token/attachments/:attId',

@@ -56,7 +56,7 @@ export function MailboxPage() {
     <div className="mailbox">
       <div className="tomb-head">
         <h2 className="h2">本機信箱（開發用）</h2>
-        <p className="hint">開發階段不會真的寄 email（D-002）。後端「寄出」的信都在這裡：登入連結、開信通知、提醒、退信、30 天詢問。每 5 秒自動更新。</p>
+        <p className="hint">開發階段不會真的寄信（D-002）。後端「寄出」的信都在這裡：登入連結、開信通知、提醒、退信、30 天詢問。每 5 秒自動更新。</p>
       </div>
       <form
         className="search"

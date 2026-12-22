@@ -2,7 +2,7 @@
  * 書桌：打的字只用「追加字元」送後端；退格、復原、貼上沒有任何效果（落子無悔）。
  */
 import { act, configure, fireEvent, screen, waitFor } from '@testing-library/react';
-import type { LetterDTO, Stroke } from '@manxin/shared';
+import { handArea, type LetterDTO, type Stroke } from '@manxin/shared';
 import { describe, expect, it } from 'vitest';
 import { applyLocal } from '../lib/sheetWriter.ts';
 import { BASE_ROUTES, fakeApi, letterOf, renderPage, sheetOf } from '../test/fakeApi.tsx';
@@ -87,7 +87,7 @@ describe('書桌', () => {
     fireEvent.click(screen.getByRole('button', { name: '改錯' }));
     expect(document.querySelector('#fixBar')).not.toHaveAttribute('hidden');
     expect(screen.getByRole('button', { name: '改完了' })).toHaveAttribute('aria-pressed', 'true');
-    for (const t of ['單橫線', '雙橫線', '打叉', '塗黑', '修正帶']) expect(screen.getAllByRole('button', { name: new RegExp(t) }).length).toBeGreaterThan(0);
+    for (const t of ['單橫線', '修正帶']) expect(screen.getAllByRole('button', { name: new RegExp(t) }).length).toBeGreaterThan(0);
     const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
     act(() => typeIme(ime, 'x'));
     await new Promise((r) => setTimeout(r, 20));
@@ -96,12 +96,12 @@ describe('書桌', () => {
 
   it('信帶去郵局了：書桌鎖住，打字不送', async () => {
     const L = letterOf('小雯：', {
-      trip: { id: 't', letterId: 'x', place: 'box', placeName: '巷口郵筒', mode: 'walk', box: 'green', startAt: 0, arriveAt: 1, enteredAt: null, serverNow: 0, arrived: false },
+      trip: { id: 't', letterId: 'x', placeName: '社區郵局', box: 'green', startAt: 0 },
     });
     const api = fakeApi({ ...BASE_ROUTES, 'GET /letters': () => ({ letters: [L] }) });
     renderPage(<DeskPage />, '/desk');
     await waitFor(() => expect(document.querySelector('#deskLock')).not.toHaveAttribute('hidden'));
-    expect(screen.getByText('信在你身上')).toBeInTheDocument();
+    expect(screen.getByText('信在郵局櫃台')).toBeInTheDocument();
     const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
     act(() => typeIme(ime, 'x'));
     await new Promise((r) => setTimeout(r, 20));
@@ -140,7 +140,8 @@ describe('書桌', () => {
     expect(api.calls.filter((c) => c.method === 'POST').length).toBe(n0);
   });
 
-  it('明信片：手寫筆畫畫到右半邊（地址、郵票）會被截掉，只送左半邊那段', async () => {
+  it('明信片：手寫筆畫只送可寫區域內的那段（範圍是 engine 的 handArea）', async () => {
+    const x1 = handArea({ kind: 'postcard', style: 'lined' }).x1;
     const sheet = sheetOf('', { kind: 'postcard', mode: 'hand' });
     const { api } = setup('', { sheet });
     await waitFor(() => expect(document.querySelector('#pw .paper.hand')).not.toBeNull());
@@ -151,10 +152,7 @@ describe('書桌', () => {
       Object.assign(e, { pointerId: 1, pressure: 0.5 });
       cv.dispatchEvent(e);
     };
-    // 從右半邊落筆：不畫、提醒
-    ev('pointerdown', 500, 50);
-    ev('pointerup', 500, 50);
-    // 從左邊畫到右邊：只留左邊
+    // 從左邊畫到右邊（0.1 → 0.92）
     ev('pointerdown', 60, 60);
     ev('pointermove', 200, 60);
     ev('pointermove', 450, 60);
@@ -162,8 +160,8 @@ describe('書桌', () => {
     ev('pointerup', 550, 60);
     await waitFor(() => expect(api.calls.filter((c) => c.path.endsWith('/sheet/strokes'))).toHaveLength(1));
     const st = api.calls.find((c) => c.path.endsWith('/sheet/strokes'))!.body as { stroke: Stroke };
-    expect(st.stroke.pts.every(([x]) => x <= 0.55)).toBe(true);
-    expect(st.stroke.pts.length).toBe(2);
-    expect(document.querySelector('#toast')).toHaveTextContent(/右半邊/);
+    // 整張卡片都能寫：全部送出；還沒套用新 engine（右半邊不能寫）：只留左邊那段
+    expect(st.stroke.pts.every(([x]) => x <= x1)).toBe(true);
+    expect(st.stroke.pts.length).toBe(x1 >= 1 ? 4 : 2);
   });
 });

@@ -12,6 +12,9 @@
  * - SHEET_CHANGED（別的地方謄抄過）：排隊中的操作不屬於新的紙，丟掉並提醒。
  * - 其他錯誤（信鎖住了、操作不合法）：丟掉這個操作，重新讀信紙，提醒使用者。
  * - 離開書桌（retire）：不再收新的字，但把排隊中的送完才停（M7）。
+ * - 先留著不送（hold，新書桌 D-073）：操作照樣排進佇列、畫面照樣顯示，但不送後端；
+ *   整個佇列可以拿出來存在瀏覽器（heldItems）、放回來（restore）。放行時先送字、移動、塗改，筆畫可以再留一下（'ink'），
+ *   因為後端打字和手寫是兩種書寫方式，中間要切換。
  */
 import {
   applyOp,
@@ -65,7 +68,7 @@ const MAX_BATCH = 2000;
 /** 塗改指到的字：已經在伺服器上的字用位置；還在排隊的字用「哪一個操作的第幾個字」 */
 type Ref = number | { op: string; k: number };
 
-interface Item {
+export interface HeldItem {
   id: string;
   op: LocalOp;
   /** 塗改 */
@@ -75,6 +78,9 @@ interface Item {
   /** 已經為了對齊打字頭補過一次移動 */
   aligned?: boolean;
 }
+type Item = HeldItem;
+/** false＝照常送；'all'＝全部留著；'ink'＝筆畫留著，其他的送 */
+export type Hold = false | 'all' | 'ink';
 
 export const newOpId = (): string => {
   const c = (globalThis as { crypto?: Crypto }).crypto;
@@ -118,6 +124,7 @@ export class SheetWriter {
   private stopped = false;
   private retired = false;
   private status: WriterStatus = 'idle';
+  private held: Hold = false;
 
   constructor(
     initial: SheetDTO,
@@ -163,9 +170,45 @@ export class SheetWriter {
     return this.queue.length + (this.inflight ? 1 : 0);
   }
 
-  /** 還有字沒送到後端（關分頁前要提醒） */
+  /** 還有字沒送到後端（關分頁前要提醒）。留著不送的不算：那些由書桌存在瀏覽器裡 */
   get hasUnsent(): boolean {
-    return this.items().some((it) => it.op.kind !== 'move');
+    return this.items().some((it) => it.op.kind !== 'move' && (it === this.inflight || this.canSend(it)));
+  }
+
+  get isHeld(): Hold {
+    return this.held;
+  }
+
+  /** 後端已經確認的那一份（不含排隊中、留著的） */
+  get base(): SheetDTO {
+    return this.confirmed;
+  }
+
+  private canSend(it: Item): boolean {
+    return !this.held || (this.held === 'ink' && it.op.kind !== 'stroke');
+  }
+
+  private waiting(): boolean {
+    return !!this.inflight || this.queue.some((it) => this.canSend(it));
+  }
+
+  /** 留著不送／放行。'ink'：把筆畫排到最後，先送其他的 */
+  hold(mode: Hold): void {
+    this.held = mode;
+    if (mode === 'ink') this.queue = [...this.queue.filter((it) => it.op.kind !== 'stroke'), ...this.queue.filter((it) => it.op.kind === 'stroke')];
+    if (mode !== 'all') void this.pump();
+  }
+
+  /** 留著的操作（存在瀏覽器用） */
+  heldItems(): HeldItem[] {
+    return this.queue.map((it) => ({ ...it }));
+  }
+
+  /** 把留著的操作整批換掉（從瀏覽器讀回來，或清空） */
+  restore(items: HeldItem[]): void {
+    if (this.held !== 'all' || this.inflight) return;
+    this.queue = items.map((it) => ({ ...it }));
+    this.emit();
   }
 
   get sheetId(): string {
@@ -217,8 +260,8 @@ export class SheetWriter {
   /** 等佇列送完（謄抄、出門前要先等） */
   async flush(timeoutMs = 15000): Promise<boolean> {
     const t0 = Date.now();
-    while (this.pending && Date.now() - t0 < timeoutMs && !this.stopped) await new Promise((r) => setTimeout(r, 40));
-    return this.pending === 0;
+    while (this.waiting() && Date.now() - t0 < timeoutMs && !this.stopped) await new Promise((r) => setTimeout(r, 40));
+    return !this.waiting();
   }
 
   /** 畫面上第幾個字 → 塗改用的參照 */
@@ -326,7 +369,7 @@ export class SheetWriter {
     this.running = true;
     let backoff = 800;
     try {
-      while (!this.stopped && (this.inflight || this.queue.length)) {
+      while (!this.stopped && (this.inflight || (this.queue.length && this.canSend(this.queue[0]!)))) {
         if (!this.inflight) this.inflight = this.queue.shift()!;
         const mv = this.alignItem(this.inflight);
         if (mv) {

@@ -5,6 +5,7 @@ import type { UserDTO } from '@manxin/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, isApiError } from '../api/client.ts';
 import { anim } from '../lib/motion.ts';
+import { TM } from '../newdesk/i18n.ts';
 import { loadPrefs, sanitizePrefs, savePrefs, type Prefs } from '../lib/prefs.ts';
 import type { Era } from '../lib/time.ts';
 
@@ -12,6 +13,8 @@ export interface ModalSpec {
   content: ReactNode;
   /** 點背景或按 Esc 能不能關（預設可以） */
   dismissable?: boolean;
+  /** 手繪版的視窗：固定大小、白底與鉛筆線各自對齊（填地址、確認地址…；內容用 WinFrame 包起來） */
+  win?: boolean;
   onClose?: () => void;
   /** 每次打開都不一樣，讓「落定」動畫重播 */
   id?: number;
@@ -25,7 +28,12 @@ export interface Counts {
 }
 
 export interface AppState {
+  /** 用信箱登入的人。暫時帳號不算（那些頁面都當成還沒登入） */
   user: UserDTO | null;
+  /** 暫時帳號（D-056）：還沒登入就先寫信的人，只有新書桌會用到 */
+  guest: UserDTO | null;
+  /** 新書桌用：沒登入也沒有暫時帳號時，向後端要一個 */
+  startGuest: () => Promise<void>;
   userLoading: boolean;
   /** 目前登入的是管理員（ADMIN_EMAILS）。只用來顯示管理頁入口，權限在後端檢查 */
   admin: boolean;
@@ -62,13 +70,22 @@ export function useApp(): AppState {
 
 function applyDocPrefs(p: Prefs) {
   const d = document.documentElement;
-  d.dataset.era = p.era;
+  // 年代風格已經拿掉（D-054），整站用新美術：html 上的 data-era 固定寫 slow，
+  // 原本八〇年代的裝飾樣式（:root[data-era="80s"] …）就不會套上，外觀交給 styles/skin-slow.css
+  d.dataset.era = 'slow';
   d.dataset.desk = p.desk;
   d.dataset.twmode = p.twMode;
 }
 
 export function AppProvider({ children, initialUser }: { children: ReactNode; initialUser?: UserDTO | null }) {
-  const [user, setUser] = useState<UserDTO | null>(initialUser ?? null);
+  const [user, setMember] = useState<UserDTO | null>(initialUser ?? null);
+  const [guest, setGuest] = useState<UserDTO | null>(null);
+  // 後端回來的帳號分兩種放：暫時帳號放 guest，其他頁面看到的 user 還是 null
+  const setUser = useCallback((u: UserDTO | null) => {
+    setMember(u && !u.guest ? u : null);
+    setGuest(u?.guest ? u : null);
+  }, []);
+  const startGuest = useCallback(async () => setUser((await api.guest()).user), [setUser]);
   const [userLoading, setUserLoading] = useState(initialUser === undefined);
   const [admin, setAdmin] = useState(false);
   const uid = user?.id ?? null;
@@ -203,7 +220,7 @@ export function AppProvider({ children, initialUser }: { children: ReactNode; in
   }, [syncTime]);
 
   const toast = useCallback((m: string) => {
-    setToastMsg(m);
+    setToastMsg(TM(m));
     if (toastT.current) clearTimeout(toastT.current);
     toastT.current = setTimeout(() => setToastMsg(null), 2800);
   }, []);
@@ -266,6 +283,8 @@ export function AppProvider({ children, initialUser }: { children: ReactNode; in
   const value = useMemo<AppState>(
     () => ({
       user,
+      guest,
+      startGuest,
       userLoading,
       admin,
       setUser,
@@ -285,7 +304,7 @@ export function AppProvider({ children, initialUser }: { children: ReactNode; in
       timeVersion,
       bumpTime,
     }),
-    [user, userLoading, admin, prefs, setPrefs, switchEra, now, syncTime, devOffset, toast, nag, modal, closeModal, counts, refreshCounts, timeVersion, bumpTime],
+    [user, guest, startGuest, setUser, userLoading, admin, prefs, setPrefs, switchEra, now, syncTime, devOffset, toast, nag, modal, closeModal, counts, refreshCounts, timeVersion, bumpTime],
   );
 
   return (

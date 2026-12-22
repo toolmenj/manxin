@@ -10,6 +10,7 @@
  * idempotencyKey：同一個 key 只會排一封（排程重跑不重排）。
  * 注意：SMTP 沒有冪等機制；若程序在「寄出」與「標記已寄」之間當掉，那一封可能重寄一次（至少一次）。
  */
+import { mailHtml } from './mails.ts';
 import type { FastifyBaseLogger } from 'fastify';
 import { and, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
@@ -91,7 +92,16 @@ export class SmtpTransport implements MailTransport {
   }
   async deliver(m: { to: string; subject: string; text: string }): Promise<void> {
     const t = await this.transporter;
-    await t.sendMail({ from: this.from, to: m.to, subject: m.subject, text: m.text });
+    await t.sendMail({
+      from: this.from,
+      to: m.to,
+      subject: m.subject,
+      // 純文字＋HTML 兩種都寄，比較不會進垃圾信（D-050）
+      text: m.text,
+      html: mailHtml(m.text),
+      // 系統自動寄出的信：請對方的信箱不要自動回覆（休假通知等）
+      headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },
+    });
   }
 }
 

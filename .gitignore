@@ -13,3 +13,7 @@ apps/web/dist/
 # Kubernetes 的秘密（從 secret.example.yaml 複製後填值）
 deploy/k8s/secret.yaml
 deploy/.env.prod
+# 自己電腦的正式版（deploy/home）：自己填的設定、產生的密碼、上次的網址
+deploy/home/home.env
+deploy/home/secrets.env
+deploy/home/last-url.txt

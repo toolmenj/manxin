@@ -1,0 +1,54 @@
+/*
+ * 收信畫面（Receive.tsx）。規則同 newdesk.css：class 一律 nd- 開頭，寫在 .nd 底下。
+ * 整個畫面是一塊跟 2717 × 1698 等比的底板（.nd-rv），每樣東西照 assets.json 的原始座標放：
+ *   抽屜（最下、最上）鋪滿 → 信紙（收信折痕 686,56 1346×1614）→ 信封（信封-透 535,1070／信封-牛 519,1077）壓在信紙左下，
+ *   郵票、郵戳、火漆都在信封上它們自己的位置。calc(var(--nd-u) * N) ＝ 原始座標 N 個像素。
+ * 只有按鈕、標題這些「不是她畫的」東西是我擺的：標題在左上，按鈕與說明在抽屜前緣（白色的那一面）右邊、信紙外面。
+ */
+.nd-receive .nd-rv{position:absolute;left:50%;top:50%;width:calc(var(--nd-u) * 2717);height:calc(var(--nd-u) * 1698);transform:translate(-50%,-50%);z-index:1}
+.nd-receive .nd-rv-art{position:absolute;pointer-events:none;z-index:0}
+.nd-receive .nd-rv-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+/* 桌面：不要舊版的木桌／白桌底色 */
+:root[data-skin="slow"] .nd.nd-receive .rv-table{background:none!important;border:0;border-image:none;box-shadow:none!important;padding:0;min-height:0;width:auto;max-width:none;position:absolute;inset:0;display:block;margin:0}
+:root[data-skin="slow"] .nd.nd-receive .rv-table :is(.hint,.rule-note){color:#555b78}
+.nd-receive .rv-head{position:absolute;left:calc(var(--nd-u) * 190);top:calc(var(--nd-u) * 150);width:calc(var(--nd-u) * 460);display:flex;flex-direction:column;align-items:flex-start;gap:4px;z-index:6}
+.nd-receive .rv-head .h2{color:#292f48;font-weight:700;font-size:max(15px,calc(var(--nd-u) * 44))}
+/* 信封：不蓋白、不加框線與陰影（她的圖本身有手繪邊）。信封一律在信紙下面：沒打開時信封單獨在中間，打開之後信紙壓在信封上（蠟封、牛皮紙都一樣） */
+.nd-receive .rv-envwrap{position:absolute;z-index:4}
+.nd-receive .envf,.nd-receive .envb{box-shadow:none;overflow:visible;background-color:transparent}
+.nd-receive .rv-table.opened:not(.pc) .rv-envwrap{z-index:2}
+/* 信紙：高度＝她的「收信折痕」框的高度，寬度照紙圖原比例（1698 × 2264，3:4）；圖與字都不拉伸，放在框的正中間（折痕圖比例約 5:6，跟著紙的大小縮放，它只是疊在上面的淡淡折線） */
+.nd-receive .rv-out{position:absolute;left:calc(var(--nd-u) * 686);top:calc(var(--nd-u) * 56);width:calc(var(--nd-u) * 1346);height:calc(var(--nd-u) * 1614);display:block;z-index:3}
+.nd-receive .rv-letter{position:relative;margin-left:auto;margin-right:auto}
+/* 白邊：紙圖（横纸／格纸／竖纸-正）是不透明的白底，比她在「收信折痕」上畫的外框線大一圈，多出來的那圈白會露在框線外面。
+   紙只留到她畫的外框線裡面（折痕圖 1346 × 1614 的框線在左 14／右 23／上 20／下 10 px）；線本身與紙圖都不動。直的畫面不用。 */
+@media(min-aspect-ratio:11/10){.nd-receive .rv-letter .paper{clip-path:inset(1.24% 1.71% .62% 1.04%)}}
+/* 紙與信封的邊都是組員畫的：不再墊白底、灰線、陰影（只拿掉程式加的，不裁她的圖）。 */
+:root[data-skin="slow"] .nd-receive .paper{box-shadow:none}
+/* 紙的框跟她的紙圖一樣大（3:4）：原本框是 A4 的 1:1.414，比圖多出一截，多出來的那截露的是程式墊的白底 */
+.nd-receive .paper[data-kind="letter"]:is([data-style="lined"],[data-style="grid"],[data-style="bahang"]){aspect-ratio:1698/2264}
+/* 按鈕與說明：放在抽屜前緣（白色那一面）信紙右邊的空位（x 2060–2490），不壓她的圖，也不壓信紙 */
+.nd-receive .rv-tools{position:absolute;left:calc(var(--nd-u) * 2060);top:calc(var(--nd-u) * 1290);width:calc(var(--nd-u) * 420);max-width:none;display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-start;align-items:center;text-align:left;z-index:6}
+.nd-receive .rv-trouble{font-size:14px;color:#555b78;margin:0}
+/* 收下之後：按鈕和「這封信讓你不舒服？」同一欄（按鈕換行時，下面那行跟著往下推，不會壓住） */
+.nd-receive .rv-side{position:absolute;left:calc(var(--nd-u) * 2060);top:calc(var(--nd-u) * 1290);width:calc(var(--nd-u) * 420);display:flex;flex-direction:column;gap:14px;z-index:6}
+.nd-receive .rv-side .rv-tools{position:static;width:auto}
+.nd-receive .rv-trouble summary{cursor:pointer;color:#555eaa}
+/* 附件照片：貼在信紙右邊（組員沒畫附件的位置） */
+.nd-receive .rv-table.opened .rv-out .atts{position:absolute;left:100%;bottom:0;margin-left:calc(var(--nd-u) * 20);width:calc(var(--nd-u) * 360)}
+
+/* 【隨手做的，不算數】直的畫面（手機）：不用原始座標，畫面改成一欄往下排、可以捲動。
+   組員只要網頁版全螢幕；這段與 pages/Receive.tsx 的 tall 是一組，要刪就一起刪。判斷條件與 JS 一致（寬 ÷ 高 ≤ 1.1）。 */
+@media(max-aspect-ratio:11/10){
+  .nd-receive .nd-rv{left:0;top:0;width:100%;height:100%;transform:none;overflow-y:auto;padding:62px 0 24px}
+  .nd-receive .nd-rv-art{display:none}
+  .nd-receive .nd-object.nd-page-home{top:max(10px,env(safe-area-inset-top))}
+  :root[data-skin="slow"] .nd.nd-receive .rv-table{position:static;display:flex;flex-direction:column;align-items:center;gap:10px;inset:auto}
+  .nd-receive .rv-head{position:static;width:auto;align-items:center;text-align:center}
+  .nd-receive .rv-envwrap{position:relative;z-index:auto}
+  .nd-receive .rv-out{position:static;width:auto;height:auto}
+  .nd-receive .rv-tools{position:static;width:auto;max-width:min(100%,760px);justify-content:center}
+  .nd-receive .rv-side{position:static;width:auto;display:contents}
+  .nd-receive .rv-trouble{position:static;width:auto}
+  .nd-receive .rv-table.opened .rv-out .atts{position:static;margin:8px 0 0;width:auto}
+}

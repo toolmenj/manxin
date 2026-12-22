@@ -119,19 +119,9 @@ export async function draft(t: TestApp, cookie: string, text = '小雯：\n\n好
 
 /** 從書桌一路走到投郵筒，回傳單號 */
 export async function sendLetter(t: TestApp, cookie: string, letterId: string): Promise<string> {
-  const steps: [string, string, unknown?][] = [
-    ['POST', `/letters/${letterId}/trip`, { place: 'box', mode: 'walk', box: 'green' }],
-  ];
-  for (const [m, u, b] of steps) {
-    const r = await t.req(m, u, cookie, b);
-    if (r.statusCode >= 300) throw new Error(`${u} ${r.body}`);
-  }
-  t.advance(10 * 60_000);
   const seq: [string, string, unknown?][] = [
-    ['POST', `/letters/${letterId}/trip/enter`],
+    ['POST', `/letters/${letterId}/trip`],
     ['POST', `/letters/${letterId}/counter/confirm-address`],
-    ['POST', `/letters/${letterId}/counter/folds`, { edge: 'b', at: (1.414 * 2) / 3 }],
-    ['POST', `/letters/${letterId}/counter/folds`, { edge: 'b', at: 1.414 / 3 }],
     ['POST', `/letters/${letterId}/counter/insert`],
     ['POST', `/letters/${letterId}/counter/seal`],
     ['POST', `/letters/${letterId}/counter/stamp`, { x: 0.87, y: 0.24, r: 3 }],

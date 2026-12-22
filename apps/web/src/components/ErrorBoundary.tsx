@@ -3,6 +3,7 @@
  * 換頁（resetKey 改變）就重新試一次。
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { T } from '../newdesk/i18n.ts';
 
 interface Props {
   resetKey: string;
@@ -32,10 +33,10 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.error) return this.props.children;
     return (
       <div className="empty" role="alert">
-        <h2 className="h2">這一頁出了點問題</h2>
-        <p>信和資料都還在伺服器上，不會不見。重新整理一下，或先去別的地方看看。</p>
+        <h2 className="h2">{T('這一頁打不開')}</h2>
+        <p>{T('信和資料都還在，不會不見。重新整理，或先去別處看看。')}</p>
         <button type="button" className="btn primary" onClick={() => location.reload()}>
-          重新整理
+          {T('重新整理')}
         </button>
       </div>
     );

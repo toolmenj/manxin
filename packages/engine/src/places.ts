@@ -44,36 +44,9 @@ export function parsePlace(a: string | null | undefined): Place | null {
 export const domain = (e: string | null | undefined): string =>
   (String(e || '').split('@')[1] || '未知網域').toLowerCase();
 
-/* ---------- 前往郵局 ---------- */
+/* ---------- 郵局 ---------- */
 
-export type PlaceId = 'box' | 'po' | 'main';
-export type TravelMode = 'walk' | 'bike' | 'car';
 export type MailboxColor = 'green' | 'red';
 
-export interface PostPlace {
-  id: PlaceId;
-  name: string;
-  kind: string;
-  /** 距離（公尺） */
-  m: number;
-}
-
-/** 原型的三個範例地點（正式版改接地圖 API，見 docs/api.md） */
-export const PLACES: readonly PostPlace[] = [
-  { id: 'box', name: '巷口郵筒', kind: '郵筒，綠紅一對', m: 350 },
-  { id: 'po', name: '社區郵局', kind: '郵局，櫃台旁有郵筒', m: 1300 },
-  { id: 'main', name: '總局夜間投遞口', kind: '郵局，24 小時投遞', m: 3800 },
-];
-
-/** mpm：每分鐘公尺數；extra：額外分鐘（找車位、牽車） */
-export const MODES: Readonly<Record<TravelMode, { label: string; mpm: number; extra: number }>> = {
-  walk: { label: '步行', mpm: 80, extra: 0 },
-  bike: { label: '騎車', mpm: 250, extra: 2 },
-  car: { label: '開車', mpm: 420, extra: 6 },
-};
-
-export const placeById = (id: string): PostPlace | undefined => PLACES.find((p) => p.id === id);
-
-/** 前往所需分鐘數 */
-export const tripMin = (pl: Pick<PostPlace, 'm'>, md: TravelMode): number =>
-  Math.ceil(pl.m / MODES[md].mpm + MODES[md].extra);
+/** 交寄的郵局名字（物流第一站）。「去郵局」的選地點與路程拿掉之後（D-076），只有這一間 */
+export const POST_OFFICE = '社區郵局';

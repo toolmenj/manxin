@@ -2,10 +2,11 @@
  * 開發用端點（NODE_ENV=production 時整個不註冊）：
  * - 本機信箱（ConsoleMailer 寄出的信）
  * - 時鐘偏移（等同原型右上角的「快轉」），調整後會立刻跑一次排程
+ * - 清掉頻率限制的計數（本機所有人的 IP 都是 127.0.0.1，自動測試跑幾輪就會把登入次數用完）
  */
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { devOutbox } from '../db/schema.ts';
+import { devOutbox, rateLimits } from '../db/schema.ts';
 import { fail } from '../lib/errors.ts';
 import { runDueJobs } from '../services/jobs.ts';
 import { bool, int, num, obj, str } from './schemas.ts';
@@ -45,6 +46,11 @@ export async function devRoutes(app: FastifyInstance) {
       return { ...clockState(), jobs };
     },
   );
+
+  app.post('/dev/rate-limits/reset', async () => {
+    await ctx.db.delete(rateLimits);
+    return { ok: true };
+  });
 
   app.post('/dev/worker/run', async () => ({ jobs: await runDueJobs(ctx) }));
 }

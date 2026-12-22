@@ -6,6 +6,7 @@
  * - 開發用路由（本機信箱、快轉）必須 ENABLE_DEV_ROUTES=true 而且是開發環境才會註冊。
  * - 正式環境的必填設定缺少或格式不對就拒絕啟動，不會默默用開發預設值。
  */
+import { isIP } from 'node:net';
 import path from 'node:path';
 
 export interface Config {
@@ -38,16 +39,24 @@ export interface Config {
   workerIntervalMs: number;
   devClockOffsetMs: number;
   enableDevRoutes: boolean;
-  /** 前面有 Ingress／反向代理時設 true，才會用 X-Forwarded-For 判斷使用者 IP（頻率限制用） */
-  trustProxy: boolean;
+  /**
+   * 信任哪些反向代理帶來的 X-Forwarded-For（判斷使用者 IP，頻率限制用）。
+   * 建議填代理的網段（逗號分隔，例如 10.42.0.0/16）：從右往左找第一個不在網段裡的位址。
+   * true 是整串都信，會採用最左邊、訪客自己能填的那一個，可以偽造。
+   */
+  trustProxy: boolean | string[];
   /** 管理員信箱（逗號分隔）。用這些信箱登入才看得到 /admin（只有數字與狀態，看不到信件內容） */
   adminEmails: string[];
   /** 聯絡信箱（隱私權政策、使用條款、停權說明上顯示）。部署時設定，不寫死在程式裡 */
   contactEmail: string;
   /** 寄信上限（防騷擾）：每人每 24 小時幾封、同一個收件信箱每 24 小時幾封 */
   sendLimit: { perDay: number; perRecipient: number };
+  /** 寄出到送達固定幾秒（D-075，展示用，預設 10）；0 = 照物流時間引擎算真的天數 */
+  deliverySeconds: number;
   /** 頻率限制開關（測試預設關，個別測試再打開） */
   rateLimit: boolean;
+  /** 同一個 IP 的次數上限。教室、公司這種很多人共用一個對外 IP 的場合要調高（預設值是給一般家用網路的） */
+  ipLimit: { guestPerHour: number; loginPerHour: number; verifyPer10Min: number; recvPer10Min: number; trackPer10Min: number };
 }
 
 /** .env.example 與文件裡出現過的範例密鑰，正式環境拒絕使用 */
@@ -87,6 +96,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     return def;
   };
 
+  const proxies = (name: string, def: boolean): boolean | string[] => {
+    const raw = env[name]?.trim();
+    if (!raw || ['true', '1', 'false', '0'].includes(raw)) return bool(name, def);
+    const list = raw.split(',').map((s) => s.trim());
+    const valid = list.every((s) => {
+      const [ip = '', bits, extra] = s.split('/');
+      const v = isIP(ip);
+      if (!v || extra !== undefined) return false;
+      return bits === undefined || (/^\d{1,3}$/.test(bits) && Number(bits) >= 1 && Number(bits) <= (v === 4 ? 32 : 128));
+    });
+    if (!valid) {
+      problems.push(`${name} 只能是 true、false 或 IP／網段（逗號分隔，目前是「${raw}」）`);
+      return false;
+    }
+    return list;
+  };
+
   const appSecret = env.APP_SECRET ?? (isProd ? '' : 'dev-only-secret-do-not-use-in-production');
   const appUrl = (env.APP_URL ?? (isProd ? '' : 'http://localhost:5173')).replace(/\/$/, '');
   const mailerRaw = env.MAILER ?? (isProd ? 'smtp' : 'console');
@@ -105,7 +131,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     dbSsl: bool('DB_SSL', false),
     appSecret,
     mailer: mailerRaw === 'smtp' ? 'smtp' : 'console',
-    mailFrom: env.MAIL_FROM ?? '慢信 <letters@manxin.example>',
+    mailFrom: env.MAIL_FROM ?? '如今也慢 <letters@manxin.example>',
     smtp: {
       host: env.SMTP_HOST ?? 'smtp.gmail.com',
       port: int('SMTP_PORT', 465, 1, 65535),
@@ -126,14 +152,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     // 正式環境一律不允許時鐘偏移（D-035）
     devClockOffsetMs: isProd ? 0 : Number(env.DEV_CLOCK_OFFSET_MS ?? 0) || 0,
     enableDevRoutes: !isProd && bool('ENABLE_DEV_ROUTES', true),
-    trustProxy: bool('TRUST_PROXY', isProd),
+    trustProxy: proxies('TRUST_PROXY', isProd),
     rateLimit: bool('RATE_LIMIT', nodeEnv !== 'test'),
+    ipLimit: {
+      guestPerHour: int('IP_LIMIT_GUEST_PER_HOUR', 20, 1, 1_000_000),
+      loginPerHour: int('IP_LIMIT_LOGIN_PER_HOUR', 30, 1, 1_000_000),
+      verifyPer10Min: int('IP_LIMIT_VERIFY_PER_10MIN', 30, 1, 1_000_000),
+      recvPer10Min: int('IP_LIMIT_RECV_PER_10MIN', 600, 1, 1_000_000),
+      trackPer10Min: int('IP_LIMIT_TRACK_PER_10MIN', 60, 1, 1_000_000),
+    },
     contactEmail: (env.CONTACT_EMAIL ?? '').trim(),
     // 測試環境預設放寬（既有測試同一天會寄很多封），上限另有專門的測試
     sendLimit: {
       perDay: int('SEND_LIMIT_PER_DAY', nodeEnv === 'test' ? 10_000 : 5, 1, 10_000),
       perRecipient: int('SEND_LIMIT_PER_RECIPIENT', nodeEnv === 'test' ? 10_000 : 1, 1, 10_000),
     },
+    deliverySeconds: int('DELIVERY_SECONDS', nodeEnv === 'test' ? 0 : 10, 0, 86_400),
     adminEmails: (env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     ...overrides,
   };

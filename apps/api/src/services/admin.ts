@@ -1,10 +1,11 @@
 /**
- * 管理頁（只有數字與狀態）。依使用者決定：管理員看不到信件內容、信紙上的字、附件；信箱只顯示遮掉一半的版本。
+ * 管理頁（只有數字與狀態）。依使用者決定：管理員看不到信件內容、信紙上的字、附件。
+ * 信箱：使用者名單顯示完整信箱（D-048）；檢舉、寄信失敗等其他地方仍只顯示遮掉一半的版本。
  * 要查原始資料請走 pgAdmin（只能從叢集內部連，見 deploy/k8s/pgadmin.yaml）。
  */
 import { and, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { Ctx } from '../context.ts';
-import { blobs, emailOutbox, letters, reports, scheduledJobs, shipments, users } from '../db/schema.ts';
+import { blobs, emailOutbox, letters, reports, scheduledJobs, sessions, shipments, users } from '../db/schema.ts';
 import { fail, notFound } from '../lib/errors.ts';
 import { flushMail } from './jobs.ts';
 import { maskEmail } from './shipments.ts';
@@ -23,10 +24,11 @@ function firstRow<T>(res: unknown): T | undefined {
 export async function adminStats(ctx: Ctx) {
   const db = ctx.db;
   const day = new Date(Date.now() - 86400_000);
-  const [u] = await db.select({ n }).from(users).where(sql`${users.deletedAt} is null`);
+  const [u] = await db.select({ n }).from(users).where(sql`${users.deletedAt} is null and not ${users.guest}`);
+  const [guests] = await db.select({ n }).from(users).where(eq(users.guest, true));
   const [susp] = await db.select({ n }).from(users).where(sql`${users.suspendedAt} is not null`);
   const [openReports] = await db.select({ n }).from(reports).where(eq(reports.status, 'open'));
-  const [u24] = await db.select({ n }).from(users).where(gt(users.createdAt, day));
+  const [u24] = await db.select({ n }).from(users).where(and(gt(users.createdAt, day), eq(users.guest, false)));
   const letterStatus = await countBy(db.select({ k: letters.status, n }).from(letters).groupBy(letters.status));
   const [ship] = await db
     .select({
@@ -43,7 +45,7 @@ export async function adminStats(ctx: Ctx) {
   const dbSize = firstRow<{ bytes: string }>(await db.execute(sql`select pg_database_size(current_database())::text as bytes`));
   const s = ship!;
   return {
-    users: { total: u!.n, last24h: u24!.n, suspended: susp!.n },
+    users: { total: u!.n, last24h: u24!.n, suspended: susp!.n, guests: guests!.n },
     reports: { open: openReports!.n },
     letters: letterStatus,
     shipments: {
@@ -94,6 +96,42 @@ export async function adminFailures(ctx: Ctx) {
   return {
     jobs: jobs.map((j) => ({ ...j, runAt: j.runAt.getTime() })),
     mails: mails.map((m) => ({ ...m, to: maskEmail(m.to), nextAttemptAt: m.nextAttemptAt.getTime() })),
+  };
+}
+
+/**
+ * 使用者名單（D-048）：信箱、註冊時間、最近登入、寄出與收到幾封、是否停權。
+ * 只有數量，看不到信的內容，也看不到跟誰通信。已刪除的帳號不列。
+ * 最近登入 = 還沒過期或登出的登入裡最新的一次（登出後就看不到了）。
+ */
+// 子查詢裡的 users 欄位要寫完整的 "users"."id"：drizzle 在 select 欄位裡會省略表名，變成子查詢自己的 id
+export async function adminUsers(ctx: Ctx, limit = 500) {
+  const rows = await ctx.db
+    .select({
+      id: users.id,
+      email: users.email,
+      createdAt: users.createdAt,
+      suspendedAt: users.suspendedAt,
+      lastLoginAt: sql<Date | string | null>`(select max(${sessions.createdAt}) from ${sessions} where ${sessions.userId} = "users"."id")`,
+      sent: sql<number>`(select count(*)::int from ${shipments} where ${shipments.userId} = "users"."id")`,
+      received: sql<number>`(select count(*)::int from ${shipments} where lower(${shipments.recipientEmail}) = lower("users"."email"))`,
+    })
+    .from(users)
+    .where(sql`${users.deletedAt} is null and not ${users.guest}`)
+    .orderBy(desc(users.createdAt))
+    .limit(limit);
+  const ms = (v: Date | string | null) => (v == null ? null : new Date(v).getTime());
+  return {
+    users: rows.map((r) => ({
+      id: r.id,
+      email: r.email,
+      createdAt: r.createdAt.getTime(),
+      lastLoginAt: ms(r.lastLoginAt),
+      sent: r.sent,
+      received: r.received,
+      suspended: r.suspendedAt != null,
+      admin: isAdmin(ctx, r.email),
+    })),
   };
 }
 

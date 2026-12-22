@@ -13,7 +13,7 @@ describe('打字機種類', () => {
       localStorage.setItem(KEY, JSON.stringify({ twMode: m, trayMirror: true, desk: 'white' }));
       const p = loadPrefs();
       expect(p.twMode).toBe('keys');
-      expect(p.desk).toBe('white');
+      expect(p.desk).toBe('wood'); // 書桌不能自己選了（D-076）
       expect('trayMirror' in p).toBe(false);
     }
   });

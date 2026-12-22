@@ -18,8 +18,9 @@ data:
   CONTACT_EMAIL: "hello@example.com" # ← 改成要公開的聯絡信箱
   # 中央氣象署授權碼放 secret.yaml 的 CWA_API_KEY；沒填就用模擬天氣
   STORAGE: "db"
-  # 前面有 Ingress，要用 X-Forwarded-For 判斷使用者 IP（頻率限制用）
-  TRUST_PROXY: "true"
+  # 只信任叢集內部（Ingress、通道的 Pod）帶來的 X-Forwarded-For，訪客自己填的不算（頻率限制用）。
+  # 10.42.0.0/16 是 k3s 預設的 Pod 網段，別的叢集要換成自己的。不要填 true：整串都信，IP 可以偽造
+  TRUST_PROXY: "10.42.0.0/16"
   DB_POOL_MAX: "10"
   WORKER_INTERVAL_MS: "30000"
   # 上傳上限：圖片 10 MB、字型 20 MB（Ingress 的 proxy-body-size 要比這個大）

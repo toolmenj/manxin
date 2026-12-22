@@ -1,0 +1,28 @@
+# 本機叢集要改的設定（其餘沿用 ../k8s/configmap.yaml）
+# 這份是範例值：信箱與網址換成自己的再 apply（改完不要把真的信箱提交上去）
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: manxin-config
+data:
+  # Cloudflare 通道的網址；臨時網址每次重開通道都會變，變了要改這裡再 apply
+  APP_URL: "https://your-tunnel.trycloudflare.com"
+  # 寄件人（信箱要跟 secret 裡的 SMTP_USER 一樣，否則 Gmail 會改掉）
+  MAIL_FROM: "如今也慢 <your-account@gmail.com>"
+  # 管理員信箱：用它登入才看得到管理頁
+  ADMIN_EMAILS: "your-account@gmail.com"
+  # 隱私權政策、使用條款上公開顯示的聯絡信箱
+  CONTACT_EMAIL: "your-account@gmail.com"
+  # 展示用：背景排程每 5 秒看一次（正式設定是 30 秒），送達通知信才會緊跟著 10 秒的運送時間寄出
+  WORKER_INTERVAL_MS: "5000"
+  # 展示時全班（至少 200 人）會從同一個校園網路進來，對外看起來是同一個 IP，所以把「同一個 IP」的上限調高
+  IP_LIMIT_GUEST_PER_HOUR: "1000"
+  IP_LIMIT_LOGIN_PER_HOUR: "1000"
+  IP_LIMIT_VERIFY_PER_10MIN: "1000"
+  IP_LIMIT_RECV_PER_10MIN: "20000"
+  IP_LIMIT_TRACK_PER_10MIN: "5000"
+  # 展示用：同一個人一天可以寄很多封、也可以重複寄給同一個人（預設是一天 5 封、同一收件人一天 1 封）
+  SEND_LIMIT_PER_DAY: "1000"
+  SEND_LIMIT_PER_RECIPIENT: "1000"
+  # 後端開 2 份，每份最多 25 條資料庫連線（加上背景排程共 75 條，資料庫上限 100 條）
+  DB_POOL_MAX: "25"

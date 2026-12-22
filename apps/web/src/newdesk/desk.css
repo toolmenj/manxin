@@ -1,0 +1,206 @@
+/*
+ * 新書桌（組員手繪）。規則同 newdesk.css：class 一律 nd- 開頭，寫在 .nd 底下。
+ * 所有圖都照 2717 × 1698 的原始座標擺（art.ts 的 boxStyle），整個畫面再縮放。
+ */
+.nd-desk{position:absolute;width:2717px;height:1698px;transform:scale(var(--scene-scale,1));transform-origin:0 0;overflow:visible}
+.nd-desk.nd-busy{pointer-events:none}
+.nd-home{z-index:20}
+.nd-side-controls{position:absolute;inset:0;pointer-events:none;z-index:20}
+.nd-side-controls>.nd-object{pointer-events:auto}
+/* 勾、語言、設定照 assets.json 的座標放：她畫的就是印在鋼筆（手写-落子无悔，2415,716）筆桿上，不往左挪（已量過：不挪時它們在筆的上面，點得到） */
+
+/* 信紙 */
+.nd-paper-stack{position:absolute;left:404px;top:177px;width:1775px;height:1521px;z-index:3}
+.nd-paper-stack.nd-postcard{left:903px;top:361px;width:1368px;height:862px}
+.nd-sheet-behind{position:absolute;left:-33px;top:-17px;right:-14px;bottom:0;z-index:0}
+.nd-sheet-behind>img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;max-width:none}
+/* 信紙垫底2 的原始框是 371,160 1789×1538（assets.json）；上面那層容器是照加紙的圖（比較寬）量的，墊底不能跟著被拉寬 */
+.nd-sheet-behind>img:first-child{width:1789px;height:1538px}
+/* 加紙：照 assets.json 的原始大小 1664 × 1538 放在 371,160（容器的左上角）；原本被拉成容器那麼寬，右上角的線鉤會跑到信紙外面。她的圖是正片疊底 */
+.nd-sheet-behind>.nd-add-paper,.nd-sheet-behind>.nd-add-blue{width:1664px;height:1538px;mix-blend-mode:multiply}
+.nd-paper-stack>.nd-add{position:absolute;left:-33px;top:-17px;width:calc(100% + 47px);height:44px;z-index:6}
+.nd-sheet-behind .nd-add-blue{opacity:0}
+.nd-paper-stack:has(>.nd-add:hover) .nd-add-blue{opacity:1}
+.nd-paper{position:absolute;inset:0;isolation:isolate;overflow:visible}
+.nd-paper-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;max-width:none}
+/* 信紙的白底用組員畫的「信纸垫底-标准」（形狀跟外框線一樣是斜的）；明信片與全螢幕沒有對應的圖，用純白 */
+.nd-paper-white{position:absolute;inset:0;background:url('/newart/信纸垫底-标准.png') center/100% 100% no-repeat;z-index:-1}
+.nd-postcard .nd-paper-white{inset:1%;background:white}
+.nd-desk.nd-full .nd-paper-white{inset:1% 1.2% 0;background:white}
+/* 位置與角度照「信纸」外框線量的（線約斜 3.9 度）：寫字的紙要整張落在框線裡面，不能蓋到上緣的線 */
+.nd-paper-content{position:absolute;left:2.6%;right:7.4%;top:9.1%;bottom:0;overflow:hidden;clip-path:inset(0);background:white;transform:rotate(-3.9deg);transform-origin:top left}
+/* 明信片：打字範圍的右邊界（紙寬 53.5%）對到圖上的分隔線（卡片寬 44.66%）左邊一點，所以信紙只佔卡片寬的 81.65%（Desk.tsx 的 CARD_DOC） */
+.nd-postcard .nd-paper-content{inset:0;transform:none;background:transparent}
+.nd-document-scroll{position:absolute;inset:0;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.nd-document-scroll::-webkit-scrollbar{display:none}
+.nd-doc-spacer{position:relative;width:100%}
+.nd-document{position:absolute;top:0;left:0;width:1200px;transform-origin:0 0;background:white;isolation:isolate;cursor:text}
+.nd-postcard .nd-document{background:transparent}
+/* 信紙圖鋪滿整張紙（圖跟紙都是 3:4）；格子的位置照圖上的線算（lib/paper.ts 的 paperBox） */
+.nd-paper-pattern{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none;z-index:-2;max-width:none}
+/* 拍紙跟橫線紙共用同一組格子：圖放大 1.5%、往上挪，讓它的線疊在橫線紙的線上（行距 61.04 → 61.97） */
+.nd-paper-pattern.nd-paper-pad{left:-9.1px;top:-31.7px;width:1218.2px}
+.nd-paper-pattern.nd-paper-bg{height:100%;object-fit:cover}
+.nd-postcard-custom{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:-2;max-width:none}
+
+/* 後端的字：一字一格，絕對定位 */
+.nd-chars{position:absolute;inset:0;z-index:2;pointer-events:none;user-select:none;-webkit-user-select:none;font-weight:400}
+.nd-c{position:absolute;display:flex;align-items:center;justify-content:center;line-height:1;white-space:pre}
+.nd-run{position:absolute;display:block;width:max-content;white-space:pre;overflow:visible}
+.nd-rc{display:inline-block;white-space:pre;vertical-align:top}
+.nd-caret{position:absolute;background:#6072bf;animation:nd-blink 1.1s steps(1) infinite}
+@keyframes nd-blink{50%{opacity:0}}
+.nd .nd-ime{position:absolute;width:2px;height:1.6em;opacity:0;border:0;padding:0;margin:0;resize:none;overflow:hidden;background:transparent;z-index:1;outline:none!important;caret-color:transparent;pointer-events:none;font-size:16px;min-height:0}
+.nd-comp{position:absolute;z-index:5;pointer-events:none;white-space:pre;line-height:1.5;color:#6072bf;border-bottom:1px solid #8a91c1;font-weight:400}
+.nd-comp:empty{display:none}
+
+/* 可編輯的文字塊 */
+.nd-blocks{position:absolute;inset:0;z-index:3;pointer-events:none;font-weight:400}
+/* 文字貼紙：只有字和游標，沒有框。要用 !important 蓋過 skin-slow 對所有 textarea 的虛線框、白底與內距（不然框的寬度、字的位置都跟寫定後對不上） */
+.nd .nd-type-block{position:absolute;pointer-events:auto;background:transparent!important;border:0!important;resize:none;outline:0!important;overflow:hidden;padding:0!important;margin:0;white-space:pre;overflow-wrap:normal;box-shadow:none!important;font-family:inherit!important;color:inherit!important;font-weight:inherit!important;border-radius:0;min-height:0;letter-spacing:0;cursor:text;touch-action:none;caret-color:currentColor}
+.nd .nd-type-block.nd-dragging{cursor:grabbing}
+/* 拉寬的把手（她畫的「滑块」圓圈）：點進字裡面才出現 */
+.nd .nd-block-grip{position:absolute;display:none;pointer-events:auto;cursor:ew-resize;touch-action:none;user-select:none;-webkit-user-drag:none}
+.nd .nd-block-grip.on{display:block}
+.nd .nd-type-block[readonly]+.nd-block-grip,.nd .nd-document.nd-inking .nd-block-grip{display:none!important}
+.nd .nd-type-block.nd-vertical{writing-mode:vertical-rl;text-orientation:upright}
+.nd .nd-type-block[readonly]{pointer-events:none}
+.nd .nd-document.nd-inking .nd-type-block{pointer-events:none}
+
+/* 筆畫 */
+.nd-ink{position:absolute;left:0;top:0;width:1200px;height:100%;pointer-events:none;z-index:4;touch-action:none;-webkit-touch-callout:none}
+.nd-document.nd-inking{-webkit-user-select:none;user-select:none;cursor:crosshair}
+.nd-document.nd-inking .nd-ink{pointer-events:auto}
+
+/* 「更多」 */
+.nd-more{opacity:0;transition:opacity .15s;z-index:15}
+.nd-desk:has(.nd-paper:hover)>.nd-more,.nd-more:hover,.nd-more:focus-visible,.nd-paper:hover .nd-more{opacity:1}
+/* 圖很小（三個點，82×31），平板上只有三十幾像素寬：點擊區往外加大，圖不變 */
+.nd-more::after{content:'';position:absolute;inset:-28px -50px -56px}
+.nd-more.nd-more-in{position:absolute;right:2.5%;top:1%;width:82px;height:31px}
+/* 明信片、全螢幕：三個點放在紙的右上角外面，不壓在外框線上 */
+.nd-postcard .nd-more.nd-more-in{top:-5.5%;right:1.5%}
+.nd-more-bubble>.nd-object.nd-bubble-close{right:6px;top:6px}
+.nd-bubble.nd-more-bubble{max-width:none;height:150px;padding:0}
+.nd-bubble.nd-more-bubble.nd-more-n3{width:360px}
+.nd-more-bubble .nd-bubble-content{overflow:visible}
+.nd-more-choices{position:absolute;inset:0}
+.nd-more-bubble .nd-more-choices>.nd-object{position:absolute;width:73px;height:76px;top:23px}
+.nd-more-bubble .nd-more-choices>.nd-mc-switch{width:76px;height:88px;top:21px}
+.nd-more-bubble .nd-more-choices>.nd-mc-upload{width:69px}
+.nd-more-bubble .nd-more-choices>.nd-mc-full{height:71px}
+/* 鍵的位置照順序排：第一個 19，後面的往右 */
+.nd-more-bubble .nd-more-choices>.nd-object:first-child{left:19px}
+.nd-more-n3 .nd-more-choices>.nd-object:nth-child(2){left:128px}
+.nd-more-n3 .nd-more-choices>.nd-object:nth-child(3){left:229px}
+/* 只有兩個鍵（明信片：上傳、全屏；全螢幕的信紙：換紙、上傳）：氣泡縮到剛好放兩個，不留空位 */
+.nd-bubble.nd-more-bubble.nd-more-n2{width:251px}
+.nd-more-n2 .nd-more-choices>.nd-object:nth-child(2){left:120px}
+/* 只有一個鍵（全螢幕的明信片：上傳） */
+.nd-bubble.nd-more-bubble.nd-more-n1{width:150px}
+.nd-more-n1 .nd-more-choices>.nd-object:first-child{left:40px}
+
+/* 明信片／信紙互換 */
+.nd-postcard-back{position:absolute;z-index:1}
+.nd-postcard-back img{max-width:none;pointer-events:none}
+.nd-postcard-back>img{width:100%;height:100%;position:absolute;inset:0}
+.nd-postcard-back>div{position:absolute;inset:0}
+.nd-postcard-back .nd-card-blue{opacity:0}
+.nd-postcard-back:hover .nd-card-blue{opacity:1}
+.nd-postcard-back:hover>div{opacity:0}
+/* 信紙被明信片壓在下面時照原樣畫，不另外變淡變灰（信紙壓在明信片上時明信片也不會變灰） */
+.nd-object.nd-paper-return{position:absolute;left:14.8%;top:12%;width:65%;height:105%;z-index:1}
+
+/* 筆、橡皮、附件 */
+.nd-eraser{z-index:9}
+.nd-attachment .nd-count{position:absolute;right:8%;top:6%;min-width:44px;height:44px;border-radius:22px;background:#eef0fb;color:#4b5598;font-size:30px;line-height:44px;text-align:center}
+
+/* 鍵盤 */
+.nd-keyboard-wrap{position:absolute;z-index:10}
+.nd-keyboard-wrap>.nd-keyboard-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;max-width:none}
+.nd-keyboard-choice{position:absolute;inset:0;z-index:9}
+.nd-desk[data-tool=keyboard] .nd-keyboard-choice{pointer-events:none}
+.nd-keyboard-wrap .nd-keyboard-mode{pointer-events:none}
+/* 同一顆按鍵：左半邊是模式圓點、右半邊是 Delete，兩塊點擊區不重疊 */
+.nd-keyboard-delete{position:absolute;left:91.1%;top:16%;width:6.9%;height:40%;z-index:13}
+.nd-keyboard-mode-hit{position:absolute;left:87%;top:9%;width:4.1%;height:47%;z-index:14}
+.nd-keyboard-wrap .nd-hover-only>.nd-base{opacity:0}
+.nd-keyboard-wrap .nd-hover-only:hover>.nd-base{opacity:1}
+.nd-keyboard-color{position:absolute;pointer-events:none;left:69.5%;top:44.5%;width:2.9%;height:4.3%;background:var(--ink);-webkit-mask:url('/newart/颜色.png') center/100% 100% no-repeat;mask:url('/newart/颜色.png') center/100% 100% no-repeat;z-index:12}
+.nd-switch-keyboard>.nd-switch-symbol{position:absolute;width:42%;height:36%;left:28%;top:34%}
+.nd-switch-keyboard>.nd-switch-symbol-blue{opacity:0}
+.nd-switch-keyboard:hover>.nd-switch-symbol-blue{opacity:1}
+
+/* 參考（謄寫前的那一張） */
+.nd-reference-layer{position:absolute;z-index:60;isolation:isolate;overflow:hidden}
+.nd-reference-sheet{position:absolute;inset:0;transition:transform .35s ease}
+.nd-reference-art{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;max-width:none}
+.nd-reference-body{position:absolute;inset:10% 7% 0;overflow:auto;scrollbar-width:none}
+.nd-ref-view{position:relative;overflow:hidden}
+.nd-ref-doc{position:absolute;left:0;top:0;transform-origin:0 0}
+/* 參考：× 是把它收進抽屜（刪掉）；「—」是收起。收起時整張紙往下沉，只露出上緣那一條（連上面的黑邊一起），不是切掉下面那截 */
+/* 「—」「×」的圖很小：點擊區往外多留一圈 */
+.nd-reference-sheet>.nd-object::after{content:'';position:absolute;inset:-18px}
+.nd-reference-open{display:none}
+.nd-reference-layer.nd-minimized .nd-reference-sheet{transform:translateY(88%)}
+.nd-reference-body,.nd-reference-sheet>.nd-object{transition:opacity .25s ease}
+.nd-reference-layer.nd-minimized :is(.nd-reference-body,.nd-reference-close,.nd-reference-min){opacity:0;pointer-events:none}
+.nd .nd-reference-layer.nd-minimized .nd-reference-open{display:block;position:absolute;inset:0 0 88%;font-size:34px;line-height:1;color:#4b5598;text-align:left;padding:36px 0 0 7%}
+
+/* 全螢幕 */
+.nd-desk.nd-full .nd-paper-stack{left:72px;top:53px;width:2573px;height:1645px}
+.nd-desk.nd-full .nd-paper-stack.nd-postcard{left:141px;top:114px;width:2436px;height:1536px}
+.nd-desk.nd-full .nd-paper-content{transform:none;inset:3%}
+.nd-desk.nd-full .nd-postcard .nd-paper-content{inset:0}
+.nd-desk.nd-full :is(.nd-pen-edit,.nd-pen-lock,.nd-eraser,.nd-pen-cap,.nd-postcard-back,.nd-paper-return,.nd-attachment,.nd-side-controls,.nd-home,.nd-keyboard-wrap,.nd-switch-keyboard){display:none}
+.nd-object.nd-exit-full{position:absolute;right:60px;top:50px;width:69px;height:71px;z-index:50}
+/* 更多（三個點，82×31）在退出的左邊，上下跟退出對齊置中；信紙與明信片的全螢幕外框、郵票框都留得下 */
+.nd-desk.nd-full .nd-more.nd-more-in{right:159px;top:70px;width:82px;height:31px}
+
+/* 彈窗裡的東西 */
+.nd-choices{display:flex;gap:15px;align-items:center;flex-wrap:wrap}
+.nd-text-choice[aria-pressed=true]{color:#6072bf}
+.nd-swatches{display:grid;grid-template-columns:repeat(5,30px);gap:12px;margin:8px 0 14px}
+.nd .nd-swatch{width:28px;height:28px;border-radius:50%;border:2px solid white;outline:1px solid #d2d2d2;background:var(--color)}
+.nd .nd-swatch[aria-pressed=true]{outline:2px solid #5d68a1}
+.nd .nd-color-picker{width:100%;height:38px;border:0;background:none;padding:0}
+/* 附件氣泡跟著畫面縮放（同「更多」），裡面的字用 --bs 反算回約 14px，縮小了也讀得到 */
+.nd-attachment-list .nd-text-choice{font-size:calc(14px / var(--bs,1))}
+.nd-attachment-list{max-width:300px;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+.nd-att{display:flex;flex-direction:column;align-items:center}
+.nd-att img{max-width:130px;max-height:110px;object-fit:contain;display:block}
+.nd-bubble .nd-object.nd-attachment-upload{width:69px;height:76px}
+.nd-action-row{display:flex;gap:30px;justify-content:flex-end;margin-top:18px}
+.nd-bubble .nd-action-row .nd-object{width:30px;height:32px}
+
+/* 狀態與鎖定 */
+.nd-status{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);margin:0;padding:4px 14px;background:#eef0fb;color:#4b5598;font-size:15px;z-index:70;border-radius:14px}
+.nd-lock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;background:#fff;border:2px solid #303b66;padding:18px 24px;font-size:18px;text-align:center;max-width:min(86vw,420px)}
+.nd-lock p{margin:0 0 10px}
+.nd-lock .nd-text-choice{display:inline-block}
+
+@media(pointer:coarse){.nd-more{opacity:1}.nd-paper-stack{touch-action:none}.nd-document-scroll{touch-action:pan-y}.nd-document.nd-inking{touch-action:none}}
+/* 第一次進書桌的引導：鍵盤和兩支筆慢慢晃、帶一點藍墨色的光，上方一句話；選了其中一個就消失 */
+.nd-first-hint{position:absolute;left:50%;top:34px;translate:-50% 0;z-index:30;margin:0;padding:16px 44px;border-radius:999px;background:rgba(255,255,255,.94);color:#555eaa;font-size:46px;letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 22px rgba(41,47,72,.16);pointer-events:none;animation:nd-hint-in 1.2s ease both}
+/* 對鉤放在右下角，那裡有筆的圖伸下來：鉤要在筆上面才點得到 */
+.nd-desk .nd-finish{z-index:12}
+.nd-desk.nd-pick-first :is(.nd-pen-edit,.nd-pen-lock,.nd-keyboard-wrap){animation:nd-pick-sway 3.2s ease-in-out infinite}
+.nd-desk.nd-pick-first .nd-pen-lock{animation-delay:.5s}
+.nd-desk.nd-pick-first .nd-keyboard-wrap{animation-name:nd-pick-glow;animation-delay:1s}
+@keyframes nd-hint-in{from{opacity:0;translate:-50% -14px}to{opacity:1;translate:-50% 0}}
+@keyframes nd-pick-sway{0%,100%{rotate:0deg;filter:drop-shadow(0 0 0 rgba(85,94,170,0))}50%{rotate:1.4deg;filter:drop-shadow(0 0 16px rgba(85,94,170,.75))}}
+@keyframes nd-pick-glow{0%,100%{filter:drop-shadow(0 0 0 rgba(85,94,170,0))}50%{filter:drop-shadow(0 0 18px rgba(85,94,170,.7))}}
+.nd-desk.nd-full .nd-first-hint{display:none}
+@media(prefers-reduced-motion:reduce){.nd-first-hint,.nd-desk.nd-pick-first :is(.nd-pen-edit,.nd-pen-lock,.nd-keyboard-wrap){animation:none}.nd-desk.nd-pick-first :is(.nd-pen-edit,.nd-pen-lock,.nd-keyboard-wrap){filter:drop-shadow(0 0 12px rgba(85,94,170,.6))}}
+
+/* 設定裡的「語言」：左下角 */
+.nd-bubble .nd-object.nd-settings-language{display:block;width:44px;height:44px;margin-top:8px}
+
+/* 選了鍵盤、還沒選輸入模式：「！」（鍵盤未選擇）一直跳；過一會兒還沒選就多一句引導（同滑鼠旁邊那種氣泡，畫在「！」上方） */
+@keyframes nd-bang{0%,100%{translate:0 0}35%{translate:0 -26px}55%{translate:0 0}70%{translate:0 -10px}}
+.nd-desk[data-tool=keyboard][data-mode=''] .nd-keyboard-mode{animation:nd-bang 1.1s ease-in-out infinite}
+.nd-nudge{position:absolute;left:1676px;top:1405px;z-index:40;display:flex;align-items:stretch;white-space:pre;height:32px;transform-origin:0 100%;translate:0 -100%;scale:calc(1 / var(--scene-scale,1));pointer-events:none}
+.nd-nudge img:first-child{width:23.87px;height:40.14px}
+.nd-nudge img:last-child{width:13.56px;height:33.08px;margin-top:-.54px}
+.nd-nudge span{background:url('/newart/鼠标气泡-中.png') center/100% 32px;padding:6px 3px;font-size:14px;line-height:20px;color:#333;margin:0 -1px;position:relative;z-index:1}
+@media(prefers-reduced-motion:reduce){.nd-desk[data-tool=keyboard][data-mode=''] .nd-keyboard-mode{animation:none;filter:drop-shadow(0 0 10px rgba(85,94,170,.7))}}

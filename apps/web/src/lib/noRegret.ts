@@ -38,11 +38,11 @@ export interface NoRegretOptions {
 }
 
 export const DEFAULT_MESSAGES = {
-  backspace: '落子無悔：這台打字機沒有退格鍵。要改字，請按「改錯」。',
-  undo: '沒有復原。寫下的就是寫下了。',
-  copy: '複製已停用。',
-  paste: '貼上已停用。一個字一個字來。',
-  delete: '落子無悔：沒有刪除，也沒有復原。',
+  backspace: '落子無悔：打字機沒有退格鍵。要改字，按「改錯」。',
+  undo: '不能撤銷。',
+  copy: '不能複製。',
+  paste: '不能貼上。',
+  delete: '落子無悔：不能刪，不能撤銷。',
 };
 
 export const ENVELOPE_MESSAGES: Partial<typeof DEFAULT_MESSAGES> = {
