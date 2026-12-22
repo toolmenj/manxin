@@ -173,3 +173,44 @@ test('新書桌：沒登入先寫 → 落子無悔 → 謄寫 → 可編輯 → 
   await expect(page.locator('.nd-bubble')).toContainText('這張寫完了，不能再改');
   expect(await mode(page)).toBe('permanent');
 });
+
+test('網路慢的時候換來換去再完成：手寫的筆畫不會不見', async ({ page }) => {
+  // 切換書寫方式的請求後端已經收到，但回應晚 2.5 秒才到瀏覽器
+  await page.route('**/api/letters/*/sheet', async (r) => {
+    if (r.request().method() !== 'PATCH') return r.continue();
+    const res = await r.fetch();
+    await new Promise((ok) => setTimeout(ok, 2500));
+    await r.fulfill({ response: res });
+  });
+  const patched: string[] = [];
+  const rejected: string[] = [];
+  page.on('request', (q) => q.method() === 'PATCH' && patched.push(q.postData() ?? ''));
+  page.on('response', (r) => r.status() === 422 && rejected.push(r.url()));
+  const pen = async () => {
+    const k = (await page.locator('.nd-hover-only').boundingBox())!;
+    await page.mouse.click(k.x + k.width / 2, k.y + k.height / 2);
+  };
+
+  await openDeskAsGuest(page);
+  await page.locator('.nd-keyboard-choice').click();
+  await page.locator('.nd-keyboard-mode-hit').click();
+  const toHand = page.waitForResponse((r) => r.request().method() === 'PATCH');
+  await pen();
+  for (const y of [0.3, 0.4]) {
+    const [x0, y0] = await paperPoint(page, 0.3, y);
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move(x0 + 120, y0 + 8, { steps: 8 });
+    await page.mouse.up();
+  }
+  await toHand;
+  // 換回鍵盤（後端切成打字，回應還在路上）→ 馬上又拿筆 → 馬上完成
+  await page.locator('.nd-switch-keyboard').click();
+  await page.locator('.nd-keyboard-mode-hit').click();
+  await expect.poll(() => patched.at(-1)).toContain('type');
+  await pen();
+  await page.locator('.nd-finish').click();
+  await page.waitForURL('**/login**', { timeout: 20000 });
+  expect((await current(page)).sheet.strokes.length).toBe(2);
+  expect(rejected).toEqual([]);
+});

@@ -39,6 +39,12 @@ async function createTempDb(url: string): Promise<{ url: string; drop(): Promise
     async drop() {
       const c = new pg.Client({ connectionString: url });
       await c.connect();
+      // pool.end() 不等連線真的斷開就回來；先等它們離開再刪，不然會被 FORCE 砍斷而冒出 57P01
+      for (let i = 0; i < 60; i++) {
+        const r = await c.query('SELECT 1 FROM pg_stat_activity WHERE datname = $1 LIMIT 1', [name]);
+        if (!r.rowCount) break;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
       await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       await c.end();
     },

@@ -10,6 +10,7 @@
  *   - 塗改記的是「哪一個操作的第幾個字」，送出時才換成伺服器上的位置，不會劃到別的分頁的字（H2）。
  *   - 格位排版時，打字前先確認伺服器上的打字頭還在這批字預期的起點，不在就補一個移動。
  * - SHEET_CHANGED（別的地方謄抄過）：排隊中的操作不屬於新的紙，丟掉並提醒。
+ * - WRONG_MODE（後端還在另一種書寫方式）：先切過去再重送同一筆，不丟掉。
  * - 其他錯誤（信鎖住了、操作不合法）：丟掉這個操作，重新讀信紙，提醒使用者。
  * - 離開書桌（retire）：不再收新的字，但把排隊中的送完才停（M7）。
  * - 先留著不送（hold，新書桌 D-073）：操作照樣排進佇列、畫面照樣顯示，但不送後端；
@@ -55,6 +56,8 @@ export interface WriterDeps {
   /** 回整張信紙，或只回這一筆操作（SheetDeltaDTO，review M5） */
   send: (op: WireOp, meta: SendMeta) => Promise<SheetDTO | SheetDeltaDTO>;
   reload: () => Promise<SheetDTO>;
+  /** 把後端的書寫方式切成這一種（送出時被說書寫方式不對才用） */
+  setMode?: (mode: 'type' | 'hand') => Promise<Parameters<SheetWriter['setMeta']>[0]>;
   onChange: (display: SheetDTO, status: WriterStatus) => void;
   onError: (msg: string) => void;
   /** 信紙在別的地方換過了（謄抄）：書桌要重新讀整封信 */
@@ -77,6 +80,8 @@ export interface HeldItem {
   start?: Cell | null;
   /** 已經為了對齊打字頭補過一次移動 */
   aligned?: boolean;
+  /** 因為書寫方式不對而切換重送的次數 */
+  modeTries?: number;
 }
 type Item = HeldItem;
 /** false＝照常送；'all'＝全部留著；'ink'＝筆畫留著，其他的送 */
@@ -430,6 +435,21 @@ export class SheetWriter {
             this.confirmed = fresh;
             this.emit();
             continue;
+          }
+          if (e instanceof ApiError && e.reason === 'WRONG_MODE' && this.deps.setMode && (it.modeTries ?? 0) < 3) {
+            try {
+              this.setMeta(await this.deps.setMode(it.op.kind === 'stroke' ? 'hand' : 'type'));
+              it.modeTries = (it.modeTries ?? 0) + 1;
+              continue;
+            } catch (x) {
+              // 網路斷了：這一筆留著，等一下再試；後端明確拒絕才往下當成一般錯誤
+              if (!(x instanceof ApiError && x.status >= 400 && x.status < 500 && x.code !== 'NETWORK')) {
+                this.setStatus('retrying');
+                await this.sleep(backoff);
+                backoff = Math.min(10000, backoff * 2);
+                continue;
+              }
+            }
           }
           if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.code !== 'NETWORK') {
             this.inflight = null;
