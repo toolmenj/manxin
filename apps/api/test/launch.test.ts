@@ -4,7 +4,7 @@
  * 收件匣（D-024、D-025、H6）、開信連結綁瀏覽器（D-029）、outbox 寄信（H7）、檔案存資料庫（H8）。
  */
 import { eq } from 'drizzle-orm';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -85,6 +85,26 @@ describe('設定檢查（H4、H5）', () => {
     expect(r.statusCode).toBe(401);
     expect(r.headers['strict-transport-security']).toMatch(/max-age/);
     expect(r.headers['referrer-policy']).toBe('no-referrer');
+    await app.close();
+    await h.close();
+  });
+
+  it('手繪圖：有 WebP 版而且瀏覽器收得下才給 WebP，其他照舊給原圖；不能拿網址去讀別的檔', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'manxin-art-'));
+    mkdirSync(path.join(dir, 'newart'));
+    for (const [f, body] of [['index.html', 'x'], ['secret.png.webp', 'no'], ['newart/封面.png', 'PNG'], ['newart/封面.png.webp', 'WEBP'], ['newart/小.png', 'PNG2']]) writeFileSync(path.join(dir, f!), body!);
+    const h = await connectPglite();
+    await h.migrate();
+    const app = await buildApp({ cfg: { ...loadConfig(PROD_ENV), webDir: dir }, db: h.db, logger: false, startWorker: false });
+    const get = (n: string, accept?: string) => app.inject({ url: '/newart/' + n, headers: accept ? { accept } : {} });
+    const big = encodeURIComponent('封面.png');
+    const w = await get(big, 'image/avif,image/webp,*/*');
+    expect([w.statusCode, w.body, w.headers['content-type'], w.headers.vary]).toEqual([200, 'WEBP', 'image/webp', 'Accept']);
+    const p = await get(big, 'image/png');
+    expect([p.body, p.headers['content-type'], p.headers.vary]).toEqual(['PNG', 'image/png', 'Accept']);
+    expect(p.headers['cache-control']).toMatch(/max-age=3600/);
+    expect((await get(encodeURIComponent('小.png'), 'image/webp')).body).toBe('PNG2');
+    for (const bad of ['..%2Fsecret.png', '%E0%A4%A.png']) expect((await get(bad, 'image/webp')).body).not.toBe('no');
     await app.close();
     await h.close();
   });
@@ -176,6 +196,29 @@ describe('API 行為', () => {
     expect(same.statusCode).toBe(201);
     const form = await t.app.inject({ method: 'POST', url: '/auth/magic-link', headers: { 'content-type': 'text/plain' }, payload: 'email=a@b.c' });
     expect(form.statusCode).toBe(415);
+  });
+
+  it('來源 IP：只信任代理網段，訪客自己填的 X-Forwarded-For 不算；設定格式錯就拒絕啟動', async () => {
+    const trustProxy = loadConfig({ ...PROD_ENV, TRUST_PROXY: '10.42.0.0/16' }).trustProxy;
+    const t2 = await makeApp('2026-10-14T10:00', { trustProxy, rateLimit: true, ipLimit: { ...t.app.ctx.cfg.ipLimit, guestPerHour: 2 } });
+    try {
+      const guest = (remoteAddress: string, xff: string) =>
+        t2.app.inject({ method: 'POST', url: '/auth/guest', remoteAddress, headers: { 'x-forwarded-for': xff }, payload: {} });
+      // 經過通道與入口：每次換一個假 IP，還是算同一個人
+      expect((await guest('10.42.0.5', '203.0.113.1, 198.51.100.9, 10.42.0.7')).statusCode).toBe(200);
+      expect((await guest('10.42.0.5', '203.0.113.2, 198.51.100.9, 10.42.0.7')).statusCode).toBe(200);
+      expect((await guest('10.42.0.5', '203.0.113.3, 198.51.100.9, 10.42.0.7')).statusCode).toBe(429);
+      // 真的不同人不受影響
+      expect((await guest('10.42.0.5', '198.51.100.10, 10.42.0.7')).statusCode).toBe(200);
+      // 不是從代理來的，標頭一律不看
+      for (const n of [1, 2]) expect((await guest('192.0.2.1', `203.0.113.${n}`)).statusCode).toBe(200);
+      expect((await guest('192.0.2.1', '203.0.113.3')).statusCode).toBe(429);
+    } finally {
+      await t2.close();
+    }
+    for (const TRUST_PROXY of ['yes', '10.42.0.0/33', '10.42.0.0/0', '10.42.0.0/16,', '10.42.0.0/']) {
+      expect(() => loadConfig({ ...PROD_ENV, TRUST_PROXY }), TRUST_PROXY).toThrow(/TRUST_PROXY/);
+    }
   });
 
   it('頻率限制：同一個信箱一小時最多 5 封登入信，第 6 封回 429 並帶 Retry-After', async () => {

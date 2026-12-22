@@ -6,6 +6,7 @@
  * - 開發用路由（本機信箱、快轉）必須 ENABLE_DEV_ROUTES=true 而且是開發環境才會註冊。
  * - 正式環境的必填設定缺少或格式不對就拒絕啟動，不會默默用開發預設值。
  */
+import { isIP } from 'node:net';
 import path from 'node:path';
 
 export interface Config {
@@ -38,8 +39,12 @@ export interface Config {
   workerIntervalMs: number;
   devClockOffsetMs: number;
   enableDevRoutes: boolean;
-  /** 前面有 Ingress／反向代理時設 true，才會用 X-Forwarded-For 判斷使用者 IP（頻率限制用） */
-  trustProxy: boolean;
+  /**
+   * 信任哪些反向代理帶來的 X-Forwarded-For（判斷使用者 IP，頻率限制用）。
+   * 建議填代理的網段（逗號分隔，例如 10.42.0.0/16）：從右往左找第一個不在網段裡的位址。
+   * true 是整串都信，會採用最左邊、訪客自己能填的那一個，可以偽造。
+   */
+  trustProxy: boolean | string[];
   /** 管理員信箱（逗號分隔）。用這些信箱登入才看得到 /admin（只有數字與狀態，看不到信件內容） */
   adminEmails: string[];
   /** 聯絡信箱（隱私權政策、使用條款、停權說明上顯示）。部署時設定，不寫死在程式裡 */
@@ -91,6 +96,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     return def;
   };
 
+  const proxies = (name: string, def: boolean): boolean | string[] => {
+    const raw = env[name]?.trim();
+    if (!raw || ['true', '1', 'false', '0'].includes(raw)) return bool(name, def);
+    const list = raw.split(',').map((s) => s.trim());
+    const valid = list.every((s) => {
+      const [ip = '', bits, extra] = s.split('/');
+      const v = isIP(ip);
+      if (!v || extra !== undefined) return false;
+      return bits === undefined || (/^\d{1,3}$/.test(bits) && Number(bits) >= 1 && Number(bits) <= (v === 4 ? 32 : 128));
+    });
+    if (!valid) {
+      problems.push(`${name} 只能是 true、false 或 IP／網段（逗號分隔，目前是「${raw}」）`);
+      return false;
+    }
+    return list;
+  };
+
   const appSecret = env.APP_SECRET ?? (isProd ? '' : 'dev-only-secret-do-not-use-in-production');
   const appUrl = (env.APP_URL ?? (isProd ? '' : 'http://localhost:5173')).replace(/\/$/, '');
   const mailerRaw = env.MAILER ?? (isProd ? 'smtp' : 'console');
@@ -130,7 +152,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     // 正式環境一律不允許時鐘偏移（D-035）
     devClockOffsetMs: isProd ? 0 : Number(env.DEV_CLOCK_OFFSET_MS ?? 0) || 0,
     enableDevRoutes: !isProd && bool('ENABLE_DEV_ROUTES', true),
-    trustProxy: bool('TRUST_PROXY', isProd),
+    trustProxy: proxies('TRUST_PROXY', isProd),
     rateLimit: bool('RATE_LIMIT', nodeEnv !== 'test'),
     ipLimit: {
       guestPerHour: int('IP_LIMIT_GUEST_PER_HOUR', 20, 1, 1_000_000),

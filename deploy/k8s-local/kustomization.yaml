@@ -11,11 +11,11 @@ kind: Kustomization
 namespace: manxin
 resources:
   - ../k8s
-  - tunnel.yaml
+  - tunnel-tailscale.yaml
 images:
   - name: REGISTRY/manxin
     newName: manxin
-    newTag: "k3d-1209j"
+    newTag: "k3d-1222c"
 patches:
   - path: config.yaml
   - target: { kind: Deployment, name: manxin-api }
