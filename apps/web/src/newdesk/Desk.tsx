@@ -1017,6 +1017,9 @@ export function NewDeskPage() {
   }, [ensureMode]);
 
   /* ---------- 動作 ---------- */
+  /** 換模式正在存草稿（這時候按「完成」先記下來，存好了自動接著做，不用再按一次） */
+  const switching = useRef(false);
+  const finishAfter = useRef<HTMLElement | null>(null);
   const choose = async (nt: Tool, nm: Mode | null) => {
     if (trip || busy) return;
     if (serverLocked && nm === 'editable') return msg('modeLocked');
@@ -1024,7 +1027,16 @@ export function NewDeskPage() {
     setStrike(false);
     setEraser(false);
     // 改成落子無悔：草稿照格子落到紙上（還留在瀏覽器，沒送後端），這個模式下不能刪、不能擦
-    if (nm === 'permanent' && hasDraft(draft.current) && !(await commitDraft(nt))) return;
+    if (nm === 'permanent' && hasDraft(draft.current)) {
+      switching.current = true;
+      const ok = await commitDraft(nt);
+      switching.current = false;
+      // 沒存成功已經跳提醒了，不要接著完成
+      if (!ok) {
+        finishAfter.current = null;
+        return;
+      }
+    }
     // 改回可編輯：剛才落子無悔寫的全部變回可以改的草稿
     if (nm === 'editable') uncommit();
     setUi({ tool: nt, mode: nm });
@@ -1043,6 +1055,7 @@ export function NewDeskPage() {
     toPost();
   };
   const finish = (el: HTMLElement) => {
+    if (busy && switching.current) finishAfter.current = el;
     if (!L || !sheet || busy) return;
     if (trip) return toPost();
     // 看的是「現在這張」有沒有寫：謄寫之後新的一張還空白時，桌邊的舊信紙不算（後端也是這樣判斷，不擋的話到郵局才會被退回來）
@@ -1050,6 +1063,13 @@ export function NewDeskPage() {
     if (hasDraft(draft.current)) setPopup({ kind: 'finish', anchor: el });
     else void doFinish();
   };
+  useEffect(() => {
+    const el = finishAfter.current;
+    if (busy || switching.current || !el) return;
+    finishAfter.current = null;
+    finish(el);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy, tool, mode]);
 
   const patchSheet = async (p: Parameters<typeof api.patchSheet>[1]) => {
     if (!L || !writer.current) return;
