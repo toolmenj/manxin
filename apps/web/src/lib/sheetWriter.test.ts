@@ -406,3 +406,52 @@ describe('SheetWriter：先留著不送（新書桌 D-073）', () => {
     expect(w.base.seq).toBe(3);
   });
 });
+
+describe('SheetWriter：後端還在另一種書寫方式（WRONG_MODE）', () => {
+  const stroke = (y: number) => ({ kind: 'stroke' as const, stroke: { pen: 'fountain' as const, color: '#000000', pts: [[0.1, y, 0.5]] as [number, number, number][] } });
+  /** 照後端的規則擋：打字模式不收筆畫，手寫模式不收字 */
+  const strictServer = () => {
+    const srv = fakeServer();
+    const send = vi.fn(async (op: WireOp, meta: SendMeta) => {
+      if ((op.kind === 'stroke' ? 'hand' : 'type') !== srv.get().mode) throw new ApiError(422, 'INVALID_OP', 'mode', { reason: 'WRONG_MODE' });
+      return srv.send(op, meta);
+    });
+    const setMode = vi.fn(async (mode: 'type' | 'hand') => (srv.set({ ...srv.get(), mode }), srv.get()));
+    return { srv, send, setMode };
+  };
+
+  it('先切過去再重送同一筆，筆畫一筆都不少，也不跳錯誤', async () => {
+    const { srv, send, setMode } = strictServer();
+    const onError = vi.fn();
+    // 瀏覽器以為已經是手寫，後端其實是打字（正式網站 2026-12-22 發生過）
+    const w = writerOn(srv, { send, setMode, onError }, sheet({ mode: 'hand' }));
+    w.push(stroke(0.1));
+    w.push(stroke(0.2));
+    await w.flush();
+    expect(srv.get().strokes.length).toBe(2);
+    expect(setMode.mock.calls).toEqual([['hand']]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('切換時網路斷了：筆畫留著，連上之後補送', async () => {
+    const { srv, send, setMode } = strictServer();
+    setMode.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    const w = writerOn(srv, { send, setMode });
+    w.push(stroke(0.1));
+    await w.flush();
+    expect(srv.get().strokes.length).toBe(1);
+  });
+
+  it('怎麼切都不對就放棄這一筆並提醒，不會無止盡重送', async () => {
+    const srv = fakeServer();
+    const send = vi.fn(async () => {
+      throw new ApiError(422, 'INVALID_OP', 'mode', { reason: 'WRONG_MODE' });
+    });
+    const onError = vi.fn();
+    const w = writerOn(srv, { send, setMode: async () => srv.get(), onError });
+    w.push(stroke(0.1));
+    await w.flush();
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+});

@@ -41,6 +41,9 @@ export async function connectPg(url: string, o: PgOptions = {}): Promise<DbHandl
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
   });
+  // 閒置中的連線被資料庫切斷（資料庫重啟、維護）時 pool 會發 error；沒有人接，整個程式就會當掉。
+  // 那條連線 pool 自己會丟掉，下一次查詢開新的，所以記一筆就好。
+  pool.on('error', (e: Error & { code?: string }) => console.warn(`資料庫閒置連線中斷：${e.code ?? e.message}`));
   const db = drizzle(pool, { schema });
   return {
     db: db as unknown as Db,

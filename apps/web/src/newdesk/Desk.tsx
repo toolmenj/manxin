@@ -157,6 +157,8 @@ export function NewDeskPage() {
                 ? api.appendMove(id, op.at, m, true)
                 : api.appendStroke(id, op.stroke, m, true),
         reload: async () => (await api.getLetter(id)).sheet,
+        // 不能走 inMetaChain：那邊會等這個佇列送完，兩邊會互相等
+        setMode: (m) => api.patchSheet(id, { mode: m }),
         onChange: (d, st) => {
           setSheet(d);
           setStatus(st);
@@ -838,14 +840,25 @@ export function NewDeskPage() {
   }, [!!sheet, nag, paintInk, persist, point]);
 
   /* ---------- 後端的書寫方式（打字／手寫）跟著工具走 ---------- */
-  const ensureMode = useCallback(async (want: 'type' | 'hand') => {
-    const w = writer.current,
-      id = w ? L0.current?.id : null;
-    if (!w || !id) return;
-    await w.flush();
-    if (w.display().mode === want) return;
-    w.setMeta(await api.patchSheet(id, { mode: want }));
+  /** 改信紙設定的請求一個接一個送。上一個還沒回來時，瀏覽器記得的書寫方式是舊的，不能拿來判斷要不要切 */
+  const metaChain = useRef<Promise<unknown>>(Promise.resolve());
+  const inMetaChain = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const run = metaChain.current.then(fn);
+    metaChain.current = run.catch(() => undefined);
+    return run;
   }, []);
+  const ensureMode = useCallback(
+    (want: 'type' | 'hand') =>
+      inMetaChain(async () => {
+        const w = writer.current,
+          id = w ? L0.current?.id : null;
+        if (!w || !id) return;
+        await w.flush();
+        if (w.display().mode === want) return;
+        w.setMeta(await api.patchSheet(id, { mode: want }));
+      }),
+    [inMetaChain],
+  );
   const L0 = useRef(L);
   L0.current = L;
   useEffect(() => {
@@ -1041,8 +1054,11 @@ export function NewDeskPage() {
   const patchSheet = async (p: Parameters<typeof api.patchSheet>[1]) => {
     if (!L || !writer.current) return;
     try {
-      await writer.current.flush();
-      writer.current.setMeta(await api.patchSheet(L.id, p));
+      await inMetaChain(async () => {
+        await writer.current?.flush();
+        const meta = await api.patchSheet(L.id, p);
+        writer.current?.setMeta(meta);
+      });
     } catch (e) {
       app.toast((e as Error).message);
     }
