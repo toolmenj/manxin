@@ -37,6 +37,13 @@ const typeIme = (ime: HTMLTextAreaElement, v: string) => {
   fireEvent.input(ime, { data: v, inputType: 'insertText' });
 };
 
+/** 字畫出來之後，輸入處理要再晚一點才接上（機器忙時看得出來）：等到退格被擋下，才開始打字。退格不送請求，也不會少字 */
+const imeReady = async () => {
+  const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
+  await waitFor(() => expect(fireEvent.keyDown(ime, { key: 'Backspace' })).toBe(false));
+  return ime;
+};
+
 describe('書桌', () => {
   it('把伺服器上的信紙畫出來，含打字機與落子無悔的說明', async () => {
     setup('小雯：');
@@ -50,7 +57,7 @@ describe('書桌', () => {
   it('打字：先畫在紙上，再用 POST /sheet/chars（帶 seq）追加到後端', async () => {
     const { api, get } = setup('小雯：');
     await waitFor(() => expect(document.querySelectorAll('#pw .type-layer .c')).toHaveLength(3));
-    const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
+    const ime = await imeReady();
     act(() => typeIme(ime, '好'));
     expect(document.querySelectorAll('#pw .type-layer .c')).toHaveLength(4);
     expect(ime.value).toBe('');
@@ -84,11 +91,11 @@ describe('書桌', () => {
   it('改錯：打開工具列，改錯時打字無效', async () => {
     const { api } = setup('小雯：');
     await waitFor(() => expect(document.querySelectorAll('#pw .type-layer .c')).toHaveLength(3));
+    const ime = await imeReady();
     fireEvent.click(screen.getByRole('button', { name: '改錯' }));
     expect(document.querySelector('#fixBar')).not.toHaveAttribute('hidden');
     expect(screen.getByRole('button', { name: '改完了' })).toHaveAttribute('aria-pressed', 'true');
     for (const t of ['單橫線', '修正帶']) expect(screen.getAllByRole('button', { name: new RegExp(t) }).length).toBeGreaterThan(0);
-    const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
     act(() => typeIme(ime, 'x'));
     await new Promise((r) => setTimeout(r, 20));
     expect(api.calls.filter((c) => c.path.endsWith('/sheet/chars'))).toEqual([]);
@@ -133,7 +140,7 @@ describe('書桌', () => {
   it('打字頭推不進有字的格子：往上推到第一行的字上就跳過，推到紙邊叮一聲、不送東西', async () => {
     const { api } = setup('小雯：');
     await waitFor(() => expect(document.querySelectorAll('#pw .type-layer .c')).toHaveLength(3));
-    const ime = document.querySelector<HTMLTextAreaElement>('#ime')!;
+    const ime = await imeReady();
     const n0 = api.calls.filter((c) => c.method === 'POST').length;
     fireEvent.keyDown(ime, { key: 'ArrowUp' }); // 第 0 行再往上是紙邊
     await new Promise((r) => setTimeout(r, 20));
