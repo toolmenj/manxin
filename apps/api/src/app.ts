@@ -194,6 +194,8 @@ export async function buildApp(o: BuildOptions): Promise<FastifyInstance> {
       root: cfg.webDir,
       wildcard: false,
       index: false,
+      // 建映像檔時已經把 JS、CSS 另存 .br／.gz（見 Dockerfile），瀏覽器收得下就給壓縮過的；沒有就照給原檔
+      preCompressed: true,
       setHeaders: (res: FastifyReply, filePath: string) => {
         // Vite 建置的檔名帶雜湊，可以長期快取；index.html 每次都要重新確認
         // 手繪圖（newart）檔名沒有雜湊：一小時內直接用，之後先用舊的、背景再確認

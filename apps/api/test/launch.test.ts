@@ -99,12 +99,32 @@ describe('設定檢查（H4、H5）', () => {
     const get = (n: string, accept?: string) => app.inject({ url: '/newart/' + n, headers: accept ? { accept } : {} });
     const big = encodeURIComponent('封面.png');
     const w = await get(big, 'image/avif,image/webp,*/*');
-    expect([w.statusCode, w.body, w.headers['content-type'], w.headers.vary]).toEqual([200, 'WEBP', 'image/webp', 'Accept']);
+    expect([w.statusCode, w.body, w.headers['content-type'], w.headers.vary]).toEqual([200, 'WEBP', 'image/webp', 'Accept, accept-encoding']);
     const p = await get(big, 'image/png');
-    expect([p.body, p.headers['content-type'], p.headers.vary]).toEqual(['PNG', 'image/png', 'Accept']);
+    expect([p.body, p.headers['content-type'], p.headers.vary]).toEqual(['PNG', 'image/png', 'Accept, accept-encoding']);
     expect(p.headers['cache-control']).toMatch(/max-age=3600/);
     expect((await get(encodeURIComponent('小.png'), 'image/webp')).body).toBe('PNG2');
     for (const bad of ['..%2Fsecret.png', '%E0%A4%A.png']) expect((await get(bad, 'image/webp')).body).not.toBe('no');
+    await app.close();
+    await h.close();
+  });
+
+  it('JS 有預先壓縮的就給壓縮過的，瀏覽器不收或沒有壓縮檔就給原檔；長期快取照舊', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'manxin-gz-'));
+    mkdirSync(path.join(dir, 'assets'));
+    for (const [f, body] of [['index.html', 'x'], ['assets/a.js', 'RAW'], ['assets/a.js.br', 'BR'], ['assets/a.js.gz', 'GZ'], ['assets/b.js', 'RAW2']]) writeFileSync(path.join(dir, f!), body!);
+    const h = await connectPglite();
+    await h.migrate();
+    const app = await buildApp({ cfg: { ...loadConfig(PROD_ENV), webDir: dir }, db: h.db, logger: false, startWorker: false });
+    const get = (n: string, enc?: string) => app.inject({ url: '/assets/' + n, headers: enc ? { 'accept-encoding': enc } : {} });
+    for (const [enc, body, ce] of [['gzip, deflate, br', 'BR', 'br'], ['gzip', 'GZ', 'gzip'], [undefined, 'RAW', undefined]] as const) {
+      const r = await get('a.js', enc);
+      expect([r.statusCode, r.body, r.headers['content-encoding']]).toEqual([200, body, ce]);
+      expect(r.headers['content-type']).toMatch(/javascript/);
+      expect(r.headers['cache-control']).toMatch(/immutable/);
+      expect(r.headers.vary).toMatch(/accept-encoding/i);
+    }
+    expect((await get('b.js', 'br')).body).toBe('RAW2');
     await app.close();
     await h.close();
   });

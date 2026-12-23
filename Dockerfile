@@ -20,6 +20,8 @@ COPY packages packages
 COPY apps/api apps/api
 COPY apps/web apps/web
 RUN npm run build -w @manxin/web && npm run build -w @manxin/api
+# JS、CSS 各另存一份 .br 與 .gz（原檔留著），對外通道慢，壓縮後約剩四分之一
+RUN node -e 'const fs=require("fs"),z=require("zlib"),d="apps/web/dist/assets/";for(const f of fs.readdirSync(d).filter(f=>/\.(js|css)$/.test(f))){const b=fs.readFileSync(d+f);fs.writeFileSync(d+f+".br",z.brotliCompressSync(b));fs.writeFileSync(d+f+".gz",z.gzipSync(b,{level:9}))}'
 
 # ---------- 手繪圖另存 WebP ----------
 # 100 KB 以上的 PNG 各轉一份 <檔名>.png.webp（原圖留著），後端看瀏覽器收不收得下再給哪一份；沒有比較小就不留
