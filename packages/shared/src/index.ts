@@ -322,6 +322,8 @@ export interface ShipmentDTO {
   env: EnvAddress;
   /** 送達後才有 */
   calc: ShipmentCalcDTO | null;
+  /** 天氣延遲用的真實天氣來源；模擬天氣或舊的信沒有 */
+  weatherBy?: string;
 }
 
 export interface TrackDTO {

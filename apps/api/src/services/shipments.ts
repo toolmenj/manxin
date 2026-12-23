@@ -5,6 +5,7 @@ import {
   D,
   canEditEmail,
   domain,
+  mockWeatherOf,
   parsePlace,
   POST_OFFICE,
   plan,
@@ -93,6 +94,7 @@ export async function postLetter(ctx: Ctx, userId: string, letterId: string): Pr
     for (let i = 0; !row; i++) {
       const no = trackNo(i === 0 ? L.id + now : `${L.id}${now}#${i}`);
       const P = squeeze(plan({ no, sentAt: now, office, box: trip.box as 'green' | 'red', env }, { calendar: ctx.calendar, weather, courier }), now, ctx.cfg.deliverySeconds);
+      if (weather !== mockWeatherOf) P.weatherBy = ctx.weather.name;
       try {
         row = await tx.transaction(async (sp) => {
           const [r] = await sp
@@ -184,6 +186,7 @@ export async function shipmentDTO(ctx: Ctx, s: ShipmentRow, db: Db = ctx.db): Pr
       now >= P.deliver
         ? { start: P.start, base: P.base, baseWhy: P.baseWhy, randDelay: P.randDelay, wDelay: P.wDelay, raw: P.raw, deliver: P.deliver }
         : null,
+    ...(P.weatherBy ? { weatherBy: P.weatherBy } : {}),
   };
 }
 

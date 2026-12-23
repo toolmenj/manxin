@@ -15,12 +15,19 @@ resources:
 images:
   - name: REGISTRY/manxin
     newName: manxin
-    newTag: "k3d-1223a"
+    newTag: "k3d-1223b"
 patches:
   - path: config.yaml
   - target: { kind: Deployment, name: manxin-api }
     patch: |-
       - { op: replace, path: /spec/replicas, value: 2 }
+  # 真實天氣（D-078）：Open-Meteo，不用授權碼，連不上會退回模擬天氣
+  - target: { kind: Deployment, name: manxin-api }
+    patch: |-
+      - { op: add, path: /spec/template/spec/containers/0/env/-, value: { name: WEATHER_PROVIDER, value: open-meteo } }
+  - target: { kind: Deployment, name: manxin-worker }
+    patch: |-
+      - { op: add, path: /spec/template/spec/containers/0/env, value: [{ name: WEATHER_PROVIDER, value: open-meteo }] }
   - target: { kind: Ingress, name: manxin }
     patch: |-
       - { op: replace, path: /spec/ingressClassName, value: traefik }

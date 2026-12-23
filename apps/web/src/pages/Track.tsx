@@ -361,6 +361,11 @@ function ShipDetail({ ship, onShip }: { ship: ShipmentDTO; onShip: (s: ShipmentD
             <li>{T('基礎天數看兩地距離；再加上 48 小時內的隨機延遲和天氣。下班不送，順延到下一個工作天。')}</li>
           </ol>
         )}
+        {ship.weatherBy === 'open-meteo' ? (
+          <p className="hint">
+            {T('天氣資料：')}<a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>{T('（CC BY 4.0）')}
+          </p>
+        ) : null}
       </div>
     </div>
   );

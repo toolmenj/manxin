@@ -52,5 +52,5 @@ API 細節見 [api.md](api.md)。
 - 寄信上限、封鎖、檢舉、停權：`apps/api/src/services/abuse.ts`。封鎖在送達排程（deliver）檢查，寄件人看不出來。
 - 刪除帳號：`services/account.ts`。使用者這一列匿名化不刪（寄出的信還指向它），寄出的信留給收件人。
 - 信紙快照：`sheets.snapshot`／`snapshot_seq`，每 50 筆更新；逐筆 applyOp ＝ 整張 applyOps 由 engine 的隨機測試保證。
-- 天氣：`services/weather.ts` 的 CwaWeather（中央氣象署 F-D0047-091），失敗一律退回模擬天氣。
+- 天氣：`services/weather.ts` 。正式站用 OpenMeteoWeather（16 天、免授權碼，沒有颱風代碼，D-078）；CwaWeather（中央氣象署 F-D0047-091）要授權碼，還沒用真的授權碼驗證過。失敗一律退回模擬天氣。
 

@@ -16,7 +16,7 @@ function useContact(): string | null {
   return c;
 }
 
-const UPDATED = '2026 年 11 月 12 日';
+const UPDATED = '2026 年 12 月 23 日';
 
 function Contact() {
   const c = useContact();
@@ -68,7 +68,9 @@ export function PrivacyPage() {
         <li>資料存放在如今也慢團隊管理的主機與資料庫，每天備份。</li>
         <li>寄信透過 Google 的 Gmail 服務；收件信箱與通知信的內容會經過 Google。</li>
         <li>網頁字型由 Google Fonts 提供，你的瀏覽器會向 Google 下載字型檔。</li>
-        <li>天氣延遲使用中央氣象署開放資料，只送出縣市名稱，不送出個人資料。</li>
+        <li>
+          天氣延遲使用 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> 的天氣預報（CC BY 4.0），只送出收件縣市的大約座標，不送出地址或個人資料。
+        </li>
       </ul>
 
       <h3>保存多久</h3>

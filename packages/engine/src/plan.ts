@@ -47,6 +47,8 @@ export interface Plan {
   deliver: number;
   events: PlanEvent[];
   dest: string;
+  /** 天氣用了哪個真實來源；模擬天氣就沒有這一欄（畫面標資料來源用） */
+  weatherBy?: string;
 }
 
 export interface CourierContext {
