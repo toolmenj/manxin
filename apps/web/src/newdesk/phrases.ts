@@ -332,6 +332,8 @@ export const PHRASES: Record<string, [string, string, string]> = {
   "（沒填）": ["（没填）", "(blank)", "（未入力）"],
   "（還沒寫收件人）": ["（还没写收件人）", "(no recipient yet)", "（宛先は未記入）"],
   "，在上班時間內": ["，在上班时间内", ", within working hours", "、勤務時間内です"],
+  "天氣資料：": ["天气数据：", "Weather data: ", "天気データ："],
+  "（CC BY 4.0）": ["（CC BY 4.0）", " (CC BY 4.0)", "（CC BY 4.0）"],
   "，天氣 ": ["，天气 ", ", weather ", "、天気 "],
   "，碰上下班或休假，順延到 ": ["，碰上下班或休假，顺延到 ", ", but that falls outside working hours or on a day off, so it moves to ", "、勤務時間外か休みに当たるため、延期先は "],
   "，紅色限時郵筒少 1 天": ["，红色限时邮筒少 1 天", ", 1 day less for the red express box", "、赤い速達ポストは1日短縮"],

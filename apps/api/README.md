@@ -95,6 +95,6 @@ test/               API 測試（vitest + fastify.inject）
 | 介面 | 目前 | 之後 |
 |---|---|---|
 | `Mailer` | `ConsoleMailer`：印 log + 存 `dev_outbox` | `ResendMailer`（`MAILER=resend`，TODO） |
-| `WeatherProvider` | `MockWeather`：原型的決定性隨機 | `CwaWeather`（中央氣象署，`WEATHER_PROVIDER=cwa`，TODO） |
+| `WeatherProvider` | `MockWeather`：原型的決定性隨機 | `CwaWeather`（中央氣象署，`WEATHER_PROVIDER=cwa`，要授權碼）、`OpenMeteoWeather`（`WEATHER_PROVIDER=open-meteo`，正式站用） |
 | `CourierProvider` | `RandomCourier`：地址是虛擬的，3～14 天隨機 | 快遞網站或付費 API（D-007，TODO） |
 | `Storage` | `LocalDiskStorage`（`UPLOAD_DIR`；附件與字型檔都放這裡，字型檔名 `font-<id>`） | S3 相容儲存（TODO） |

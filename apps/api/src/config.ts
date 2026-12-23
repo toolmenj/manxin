@@ -27,7 +27,7 @@ export interface Config {
   mailer: 'console' | 'smtp';
   mailFrom: string;
   smtp: { host: string; port: number; secure: boolean; user: string | undefined; pass: string | undefined };
-  weatherProvider: 'mock' | 'cwa';
+  weatherProvider: 'mock' | 'cwa' | 'open-meteo';
   cwaApiKey: string | undefined;
   /** 檔案存放：disk（開發）或 db（存進 PostgreSQL，正式環境，多個 API 副本共用） */
   storage: 'disk' | 'db';
@@ -139,8 +139,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       user: env.SMTP_USER,
       pass: env.SMTP_PASS,
     },
-    // 有中央氣象署授權碼就預設用真的天氣（D-022）；沒有就是模擬天氣
-    weatherProvider: (env.WEATHER_PROVIDER ?? (env.CWA_API_KEY ? 'cwa' : 'mock')) === 'cwa' ? 'cwa' : 'mock',
+    // open-meteo 不用授權碼（D-078）；沒指定時，有中央氣象署授權碼就用它（D-022），否則模擬天氣
+    weatherProvider: weatherOf(env.WEATHER_PROVIDER ?? (env.CWA_API_KEY ? 'cwa' : 'mock')),
     cwaApiKey: env.CWA_API_KEY,
     storage: (env.STORAGE ?? (isProd ? 'db' : 'disk')) === 'db' ? 'db' : 'disk',
     uploadDir: path.resolve(env.UPLOAD_DIR ?? './uploads'),
@@ -189,4 +189,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
   }
   if (problems.length) throw new ConfigError(problems);
   return cfg;
+}
+
+/** 認不得的值一律當模擬天氣 */
+function weatherOf(v: string): Config['weatherProvider'] {
+  return v === 'cwa' || v === 'open-meteo' ? v : 'mock';
 }
