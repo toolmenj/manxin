@@ -1,0 +1,22 @@
+{
+  "name": "@manxin/demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "慢信展示版：前端、後端、資料庫都在瀏覽器裡跑，不用主機",
+  "scripts": {
+    "art": "node tools/art.mjs",
+    "dev": "npm run art && vite",
+    "build": "npm run art && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.5.9",
+    "@noble/hashes": "^1.8.0",
+    "ajv": "^8.20.0",
+    "buffer": "^6.0.3"
+  },
+  "devDependencies": {
+    "sharp": "^0.34.0"
+  }
+}

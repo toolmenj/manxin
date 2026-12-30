@@ -29,6 +29,7 @@
     "db:seed": "npm run db:seed -w @manxin/api",
     "test:web": "npm run test -w @manxin/web",
     "test:e2e": "npm run test:e2e -w @manxin/web",
+    "build:demo": "npm run build -w @manxin/demo",
     "build:web": "npm run build -w @manxin/web"
   },
   "devDependencies": {

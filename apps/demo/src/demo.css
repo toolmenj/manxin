@@ -1,0 +1,20 @@
+.demo-boot{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;font:16px/1.7 "Noto Serif TC",serif;color:#33302b;background:#fff}
+.demo-boot h1{font-size:34px;font-weight:600;margin:0}
+.demo-boot p{margin:0;max-width:30em}
+.demo-boot i{width:150px;height:2px;background:linear-gradient(90deg,transparent,#33302b,transparent) no-repeat 0/50% 100%;animation:demo-run 1.4s ease-in-out infinite alternate}
+@keyframes demo-run{to{background-position:100% 0}}
+.demo-bar{position:fixed;left:12px;bottom:12px;z-index:9000;font:14px/1.6 "Noto Sans TC",sans-serif;color:#33302b}
+.demo-bar button{font:inherit;color:inherit;min-height:44px;padding:0 16px;border:1px solid #33302b;border-radius:3px;background:#fff;cursor:pointer}
+.demo-bar button:hover{background:#f1efe9}
+#demo-menu{position:absolute;left:0;bottom:52px;width:min(290px,calc(100vw - 24px));padding:14px;background:#fff;border:1px solid #33302b;border-radius:3px;box-shadow:0 8px 28px rgba(0,0,0,.14)}
+#demo-menu p{margin:0 0 10px}
+#demo-menu button{display:block;width:100%;margin-top:6px;text-align:left}
+#demo-menu[hidden]{display:none}
+:root.demo-up .demo-bar{top:var(--demo-y);bottom:auto;left:var(--demo-x)}
+:root.demo-up #demo-menu{top:52px;bottom:auto}
+/* 快轉也移上去，不然某些視窗大小會蓋住書桌的「寫完」 */
+:root.demo-up .ff-fab{top:var(--demo-y);bottom:auto;left:calc(var(--demo-x) + var(--demo-w) + 8px);right:auto;flex-direction:column-reverse;align-items:flex-start}
+@media(max-width:800px){:root.demo-cover .demo-bar{top:6px;bottom:auto}:root.demo-cover #demo-menu{top:52px;bottom:auto}}
+.demo-turn{display:none;position:fixed;inset:auto 16px 24px;z-index:8999;margin:0;padding:14px;text-align:center;font:16px/1.6 "Noto Sans TC",sans-serif;color:#fff;background:#33302b;border-radius:3px}
+@media(max-width:559px) and (orientation:portrait){:root.demo-wide .demo-turn{display:block}}
+@media(prefers-reduced-motion:reduce){.demo-boot i{animation:none}}
