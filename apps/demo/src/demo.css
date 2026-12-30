@@ -15,6 +15,9 @@
 /* 快轉也移上去，不然某些視窗大小會蓋住書桌的「寫完」 */
 :root.demo-up .ff-fab{top:var(--demo-y);bottom:auto;left:calc(var(--demo-x) + var(--demo-w) + 8px);right:auto;flex-direction:column-reverse;align-items:flex-start}
 @media(max-width:800px){:root.demo-cover .demo-bar{top:6px;bottom:auto}:root.demo-cover #demo-menu{top:52px;bottom:auto}}
-.demo-turn{display:none;position:fixed;inset:auto 16px 24px;z-index:8999;margin:0;padding:14px;text-align:center;font:16px/1.6 "Noto Sans TC",sans-serif;color:#fff;background:#33302b;border-radius:3px}
-@media(max-width:559px) and (orientation:portrait){:root.demo-wide .demo-turn{display:block}}
+.demo-turn{display:none;position:fixed;inset:72px 16px auto;z-index:8999;margin:0;padding:14px;text-align:center;font:16px/1.6 "Noto Sans TC",sans-serif;color:#fff;background:#33302b;border-radius:3px}
+@media(max-width:559px) and (orientation:portrait){:root.demo-desk .demo-turn{display:block}}
+/* 直拿手機的郵局：左上有小房子和提示，左下是對鉤和叉，按鈕放右下 */
+@media(max-width:559px){:root.demo-post .demo-bar{top:auto;left:auto;right:12px;bottom:calc(28px + env(safe-area-inset-bottom,0px))}:root.demo-post #demo-menu{top:auto;bottom:52px;left:auto;right:0}
+:root.demo-post .ff-fab{top:auto;left:auto;right:calc(var(--demo-w) + 18px);bottom:calc(28px + env(safe-area-inset-bottom,0px));flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.demo-boot i{animation:none}}

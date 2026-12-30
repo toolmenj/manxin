@@ -73,11 +73,11 @@ function bar(people: { email: string; name: string; role: string }[], me: string
   btn.onclick = () => show(menu.hidden);
   document.addEventListener('pointerdown', (e) => { if (!el.contains(e.target as Node)) show(false); });
   // 書桌、郵局、拆信的畫面鋪滿整頁，底部有鍵盤和工具，按鈕移到上面
-  const turn = document.createElement('p'); turn.className = 'demo-turn'; turn.textContent = '寫信和寄信要橫著看，請把手機轉橫。';
+  const turn = document.createElement('p'); turn.className = 'demo-turn'; turn.textContent = '把手機轉橫，信紙和鍵盤會大一點。';
   const root = document.documentElement;
   const place = () => {
     const h = location.hash, up = /^#\/(desk|post|r\/)/.test(h);
-    root.classList.toggle('demo-up', up); root.classList.toggle('demo-cover', /^(#\/?)?$/.test(h)); root.classList.toggle('demo-wide', /^#\/(desk|post)/.test(h));
+    root.classList.toggle('demo-up', up); root.classList.toggle('demo-cover', /^(#\/?)?$/.test(h)); root.classList.toggle('demo-desk', /^#\/desk/.test(h)); root.classList.toggle('demo-post', /^#\/post/.test(h));
     // 「回封面」的小房子會隨視窗大小移動，按鈕接在它右邊，不要蓋到
     const r = up ? document.querySelector('.nd-home, .nd-page-home')?.getBoundingClientRect() : undefined, near = r && r.width > 0 && r.top < 60;
     root.style.setProperty('--demo-x', `${near ? Math.round(r.right + 10) : 62}px`); root.style.setProperty('--demo-y', `${near ? Math.max(6, Math.round(r.top + r.height / 2 - 22)) : 6}px`);
