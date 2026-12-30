@@ -1,6 +1,7 @@
 // 從頭走一遍展示版：開站 → 寫字 → 郵局 → 投郵筒 → 快轉 → 換成小雯拆信 → 重新整理資料還在 → 重新開始。
 // 先 npm run build，再把 dist 放在任一靜態主機。用法：node tools/e2e.mjs <網址> [截圖資料夾] [寬x高]
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as base } from '@playwright/test';
+const expect = base.configure({ timeout: 30_000 }); // 線上第一次要下載約 12 MB
 const [, , U, shots, size = '1280x900'] = process.argv, [width, height] = size.split('x').map(Number), b = await chromium.launch(), c = await b.newContext({ viewport: { width, height }, locale: 'zh-TW' }), p = await c.newPage();
 const bad = []; p.on('pageerror', (e) => bad.push('pageerror ' + e.message)); p.on('response', (r) => r.status() >= 400 && !r.url().includes('.wav') && bad.push(r.status() + ' ' + decodeURI(r.url())));
 let n = 0; const ok = async (t) => { console.log('✓', t); if (shots) await p.screenshot({ path: `${shots}/e${n++}.png` }); };
