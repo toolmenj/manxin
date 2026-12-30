@@ -188,7 +188,6 @@
 
 /* ============ 櫃台：組員畫的桌面、信封、郵票、印章、火漆、郵筒（2026-12-06 交接） ============ */
 /* 圖在 2717 × 1698 的畫面上各有位置（newdesk/assets.json），下面的百分比都是從那些座標換算的 */
-:root[data-skin="slow"] .ct-table{container-type:inline-size}
 :root[data-skin="slow"] .envf.ev-kraft{background:url('/newart/信封-牛.png') center/100% 100% no-repeat;box-shadow:none}
 /* 牛皮紙信封的背面組員沒畫：用同一個紙色加鉛筆邊 */
 :root[data-skin="slow"] .envb.ev-kraft{background:#80725D;box-shadow:inset 0 0 0 3px #3F3A33}
@@ -222,29 +221,27 @@
 /* 投信口＝郵筒圖上黑色那一條（989 × 1207 的圖上量的：左端 x≈185、y 388–469，中段 x=570、y 494–543，右端到圖邊、y≈535–600）。
    這一格的中線對到黑條中段（y≈520），信封再轉 10 度順著它的斜度（Counter.tsx 的 SLOT_TILT） */
 :root[data-skin="slow"] .pb-art .slit{left:19%;right:0;top:39.4%;height:7.4%;border-radius:0;background:none;box-shadow:none}
-@container (min-width:560px){
-  :root[data-skin="slow"] .ct-stage{position:relative;display:block;aspect-ratio:2717/1698;overflow:hidden;background:url('/newart/桌面-收纳.png') 0 0/100% 100% no-repeat}
-  :root[data-skin="slow"] .ct-stage :is(.ct-main,.ct-low){display:contents}
-  :root[data-skin="slow"] .ct-stage :is(.hint,.label){color:#F6F3E8;text-shadow:0 1px 2px rgba(40,34,10,.55)}
-  /* 信封：519,1077 起、寬 1075 */
-  :root[data-skin="slow"] .ct-stage .ct-envwrap{position:absolute;left:19.1%;top:63.4%;width:39.6%}
-  :root[data-skin="slow"] .ct-stage .ct-envwrap:has(.ev-card){width:31%;top:60.5%;left:23%}
-  :root[data-skin="slow"] .ct-stage .ct-envname{position:absolute;left:0;right:0;top:100%;margin-top:1px;font-size:11px;line-height:1.3;white-space:nowrap}
-  /* 郵筒：1728,0 起、寬 989，靠在畫面右邊 */
-  :root[data-skin="slow"] .ct-stage .ct-box{position:absolute;left:63.6%;top:0;width:36.4%;gap:2px}
-  :root[data-skin="slow"] .ct-stage .pbx-host{display:block;width:100%;padding:0}
-  :root[data-skin="slow"] .ct-stage .ct-box>.hint{font-size:12px}
-  /* 摺信：桌面左下角空著的地方 */
-  :root[data-skin="slow"] .ct-stage .ct-foldwrap{position:absolute;left:1.2%;top:59.5%;width:16.6%;height:39%;gap:2px}
-  :root[data-skin="slow"] .ct-stage .ct-fold{flex:1;height:auto;min-height:0;border-color:rgba(255,255,255,.45)}
-  :root[data-skin="slow"] .ct-stage #foldInfo{display:none}
-  /* 郵票、印章、附件：桌面右下角 */
-  :root[data-skin="slow"] .ct-stage .ct-tray{position:absolute;left:61.5%;top:78%;width:37.5%;height:21%;gap:3px;overflow:hidden}
-  :root[data-skin="slow"] .ct-stage .ct-tray>.label{display:none}
-  :root[data-skin="slow"] .ct-stage .tray-row{min-height:0;gap:12px;align-items:center}
-  :root[data-skin="slow"] .ct-stage #trayInfo{font-size:11px;line-height:1.35}
-  :root[data-skin="slow"] .ct-stage .catt{width:38px;height:38px;padding:2px}
-}
+:root[data-skin="slow"] .ct-stage{position:relative;display:block;aspect-ratio:2717/1698;overflow:hidden;background:url('/newart/桌面-收纳.png') 0 0/100% 100% no-repeat}
+:root[data-skin="slow"] .ct-stage :is(.ct-main,.ct-low){display:contents}
+:root[data-skin="slow"] .ct-stage :is(.hint,.label){color:#F6F3E8;text-shadow:0 1px 2px rgba(40,34,10,.55)}
+/* 信封：519,1077 起、寬 1075 */
+:root[data-skin="slow"] .ct-stage .ct-envwrap{position:absolute;left:19.1%;top:63.4%;width:39.6%}
+:root[data-skin="slow"] .ct-stage .ct-envwrap:has(.ev-card){width:31%;top:60.5%;left:23%}
+:root[data-skin="slow"] .ct-stage .ct-envname{position:absolute;left:0;right:0;top:100%;margin-top:1px;font-size:11px;line-height:1.3;white-space:nowrap}
+/* 郵筒：1728,0 起、寬 989，靠在畫面右邊 */
+:root[data-skin="slow"] .ct-stage .ct-box{position:absolute;left:63.6%;top:0;width:36.4%;gap:2px}
+:root[data-skin="slow"] .ct-stage .pbx-host{display:block;width:100%;padding:0}
+:root[data-skin="slow"] .ct-stage .ct-box>.hint{font-size:12px}
+/* 摺信：桌面左下角空著的地方 */
+:root[data-skin="slow"] .ct-stage .ct-foldwrap{position:absolute;left:1.2%;top:59.5%;width:16.6%;height:39%;gap:2px}
+:root[data-skin="slow"] .ct-stage .ct-fold{flex:1;height:auto;min-height:0;border-color:rgba(255,255,255,.45)}
+:root[data-skin="slow"] .ct-stage #foldInfo{display:none}
+/* 郵票、印章、附件：桌面右下角 */
+:root[data-skin="slow"] .ct-stage .ct-tray{position:absolute;left:61.5%;top:78%;width:37.5%;height:21%;gap:3px;overflow:hidden}
+:root[data-skin="slow"] .ct-stage .ct-tray>.label{display:none}
+:root[data-skin="slow"] .ct-stage .tray-row{min-height:0;gap:12px;align-items:center}
+:root[data-skin="slow"] .ct-stage #trayInfo{font-size:11px;line-height:1.35}
+:root[data-skin="slow"] .ct-stage .catt{width:38px;height:38px;padding:2px}
 
 /* ============ 讀信：組員畫的折痕底圖，疊在攤開的信紙上（正片疊底） ============ */
 :root[data-skin="slow"] .crease-art{position:absolute;inset:0;z-index:4;pointer-events:none;mix-blend-mode:multiply;background:url('/newart/收信折痕正片叠底.png') center/100% 100% no-repeat}
@@ -254,18 +251,16 @@
 :root[data-skin="slow"] .stp-custom img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 :root[data-skin="slow"] .stp-custom i{position:absolute;inset:-14.8% -16.1%;background:center/100% 100% no-repeat;mix-blend-mode:multiply;pointer-events:none}
 :root[data-skin="slow"] .ev-stamp:has(.stp-custom){width:11.8cqw}
-/* 桌面背景上可以直接點的信紙、信封、郵票（位置在 Counter.tsx 的 STAGE_PICKS）；窄畫面沒有桌面背景，不顯示。
+/* 桌面背景上可以直接點的信紙、信封、郵票（位置在 Counter.tsx 的 STAGE_PICKS）。
    不畫選取框（組員沒畫藍邊，長方形的框也不是照圖描的）：滑鼠停上去，手繪滑鼠旁邊會說它是什麼 */
 .ct-hit,.ct-pm-shelf{display:none}
-@container (min-width:560px){
-  :root[data-skin="slow"] .ct-stage .ct-hit{display:block;position:absolute;z-index:1;padding:0;border:0;background:none;cursor:pointer}
-  :root[data-skin="slow"] .ct-stage .ct-hit:focus-visible{outline:2px dashed #6c78b4;outline-offset:2px}
-  /* 郵戳章收在櫃子裡（印章-收納 56,599 127×245）；盤子裡的郵票、印章不放了，只有自己上傳的郵票還放在桌上 */
-  :root[data-skin="slow"] .ct-stage .ct-pm-shelf{display:block;position:absolute;z-index:1;touch-action:none}
-  :root[data-skin="slow"] .ct-stage .ct-pm-shelf img{display:block;width:100%;height:100%;pointer-events:none}
-  :root[data-skin="slow"] .ct-stage :is(.tray-pm,.tray-stamp:not(.custom)){display:none}
-  :root[data-skin="slow"] .ct-stage .ct-hit:disabled{cursor:default}
-}
+:root[data-skin="slow"] .ct-stage .ct-hit{display:block;position:absolute;z-index:1;padding:0;border:0;background:none;cursor:pointer}
+:root[data-skin="slow"] .ct-stage .ct-hit:focus-visible{outline:2px dashed #6c78b4;outline-offset:2px}
+/* 郵戳章收在櫃子裡（印章-收納 56,599 127×245）；盤子裡的郵票、印章不放了，只有自己上傳的郵票還放在桌上 */
+:root[data-skin="slow"] .ct-stage .ct-pm-shelf{display:block;position:absolute;z-index:1;touch-action:none}
+:root[data-skin="slow"] .ct-stage .ct-pm-shelf img{display:block;width:100%;height:100%;pointer-events:none}
+:root[data-skin="slow"] .ct-stage :is(.tray-pm,.tray-stamp:not(.custom)){display:none}
+:root[data-skin="slow"] .ct-stage .ct-hit:disabled{cursor:default}
 /* 櫃台只留圖（2026-12-07）：旁邊那一欄文字拿掉，說明文字只留給螢幕報讀；點信封才打開填寄件人、收件人的視窗 */
 :root[data-skin="slow"] .counter{grid-template-columns:minmax(0,1fr);position:relative}
 :root[data-skin="slow"] .ct-sr,
@@ -396,8 +391,32 @@
 /* 明信片的「另一面」：跟信的那面同樣的外框，裡面空白（沒有信的字）；地址、郵票、郵戳照樣疊在上面 */
 .ev-blank .paper{background-image:none}
 .ev-blank :is(.type-layer,.pc-side,.ink-layer,.scan){display:none}
-/* 太窄放不下桌面圖的時候（直拿的手機）：照舊一項一項往下排，上面留位置給回封面 */
-@media (max-width:559px),(max-height:349px){:root[data-skin="slow"] .ct-full .ct-table{padding:64px 12px 28px}}
+/* 郵票、信封用手指拖的時候，不要被瀏覽器當成捲動 */
+:root[data-skin="slow"] .ct-stage :is(.ct-hit[data-pick^="stamp"],.ct-env){touch-action:none}
+/* 直拿的手機（D-079）：櫃台分成上下兩格。上格是同一張桌面圖，放大到只露出收納架和信封（原始座標 x 0～1640）；
+   下格用同一張圖的桌面紋理，郵筒搬到這裡，對鉤和叉在左下角。--s＝1 個原始座標對幾個畫面像素 */
+@media (max-width:559px){
+:root[data-skin="slow"] .counter.ct-full{--s:calc(100vw / 1640);--floor:calc(100dvh - env(safe-area-inset-bottom,0px));place-content:start;overflow:hidden}
+:root[data-skin="slow"] .ct-full .ct-table{width:calc(var(--s) * 2717)}
+:root[data-skin="slow"] .ct-full .ct-stage{overflow:visible}
+:root[data-skin="slow"] .ct-full .nd-page-home{left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top))}
+:root[data-skin="slow"] .ct-stage:not(.ct-bare)::before{content:'';position:absolute;left:0;top:calc(var(--s) * 1698);width:100vw;height:calc(100dvh - var(--s) * 1698);box-sizing:border-box;border-top:3px solid #3f3a33;background:#fff url('/newart/桌面-收纳.png') calc(var(--s) * -150) calc(var(--s) * -3000)/calc(var(--s) * 8151) auto no-repeat}
+:root[data-skin="slow"] .ct-stage .ct-box{left:calc(var(--s) * 651);top:calc(var(--s) * 1698 + 3px);width:calc(var(--s) * 989)}
+:root[data-skin="slow"] .ct-stage .ct-envwrap{left:calc(var(--s) * 150);top:calc(var(--s) * 1010);width:calc(var(--s) * 1290)}
+:root[data-skin="slow"] .ct-stage .ct-envwrap:has(.ev-card){left:calc(var(--s) * 300);top:calc(var(--s) * 1000);width:calc(var(--s) * 1060)}
+:root[data-skin="slow"] .ct-stage .ct-tray{left:calc(var(--s) * 1450);top:calc(var(--s) * 1010);width:calc(var(--s) * 180)}
+:root[data-skin="slow"] .ct-stage .ct-guide{left:50vw;top:max(12px,env(safe-area-inset-top));padding:6px 18px;font-size:16px}
+/* 位置和大小原本寫在 style 上（照桌面圖的座標），這裡要蓋過去 */
+:root[data-skin="slow"] .ct-stage:not(.ct-bare) :is(.ct-ok,.ct-back){top:calc(var(--floor) - 72px)!important;width:44px!important;height:44px!important}
+:root[data-skin="slow"] .ct-stage .ct-ok{left:20px!important}
+:root[data-skin="slow"] .ct-stage:not(.ct-bare) .ct-back{left:80px!important}
+/* 郵票圖很小，手指的可點範圍往外多放一圈（左右只有一點空隙，主要往上下放） */
+:root[data-skin="slow"] .ct-stage .ct-hit[data-pick^="stamp"]::after{content:'';position:absolute;inset:-12px -3px}
+/* 看信：信紙放到滿版 */
+:root[data-skin="slow"] .ct-stage .ct-read{left:12px!important;top:56px!important;width:calc(100vw - 24px)!important;height:calc(var(--floor) - 144px)!important}
+:root[data-skin="slow"] .ct-stage.ct-bare{aspect-ratio:auto;width:100vw;height:100dvh}
+:root[data-skin="slow"] .ct-stage.ct-bare .ct-back{left:calc(100vw - 52px)!important;top:10px!important;width:40px!important;height:40px!important}
+}
 
 /* 快轉（開發用）：右下角的生日蛋糕線條圖示，只有後端開了開發路由才會出現。【隨手做的，不算數】位置是程式放的 */
 .ff-fab{position:fixed;right:12px;bottom:12px;z-index:90;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
