@@ -538,9 +538,10 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
         }
         const pbx = $('#ctBox .pbx');
         if (!pbx) return false;
-        // 信封很大：手指（滑鼠）放在郵筒上，或信封中心落在郵筒上，都算投進去（郵筒外圍再寬 40px）
+        // 信封很大：手指（滑鼠）放在郵筒上，或信封中心落在郵筒上，都算投進去（郵筒外圍再寬 40px）。
+        // 直拿的手機郵筒就在信封正下方，不放寬：不然抓著信封下緣動一下就寄出去了
         const b = pbx.getBoundingClientRect(),
-          M = 40;
+          M = window.innerWidth < 560 ? 0 : 40;
         const onBox = (x: number, y: number) => x >= b.left - M && x <= b.right + M && y >= b.top - M && y <= b.bottom + M;
         if (!onBox(px, py) && !onBox(cx, cy)) return false;
         if (posting.current) return false;
@@ -587,7 +588,6 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
     if (!cc || cc.stampPos || cc.env === 'wax' || needAddr() || busyPacking()) return;
     const p = counterPkg(cc);
     const down = { clientX: e.clientX, clientY: e.clientY };
-    const stage = e.currentTarget.closest<HTMLElement>('.ct-stage');
     dragPiece(
       e.currentTarget,
       e,
@@ -618,8 +618,9 @@ export function Counter({ letter, trip: trip0, onLetter, reload }: { letter: Let
         }
       },
       (g) => {
-        // 拿起來的郵票跟貼到信封上的一樣大（127 / 2717 的畫面寬）
-        if (pick && stage) g.style.width = (stage.clientWidth * 127) / 2717 + 'px';
+        // 拿起來的郵票跟貼到信封上的一樣大（信封寬的 11.8%，同 skin-slow.css 的 .ev-stamp）
+        const env = $('#ctEnv .envf');
+        if (pick && env) g.style.width = env.clientWidth * 0.118 + 'px';
       },
     );
   };
